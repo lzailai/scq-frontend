@@ -1,5 +1,5 @@
 <template>
-  <view class="page">
+  <view class="page" :style="themeVars">
     <!-- 工具栏：模式 / 排版 / 拼音 -->
     <view class="toolbar">
       <view class="seg">
@@ -44,32 +44,35 @@
     </view>
 
     <!-- 诗卡 -->
-    <view class="poem-card" :class="'layout-' + layout">
+    <view class="poem-card" :class="'layout-' + layout" :style="cardStyle">
+      <view v-if="settings.paper === 'custom' && settings.paperImage" class="paper-photo" :style="{ backgroundImage: 'url(' + settings.paperImage + ')' }"></view>
       <!-- 横排 / 田字格 -->
       <block v-if="layout !== 'v'">
         <view class="title-wrap">
           <text v-if="showPinyin" class="title-py">{{ titlePy }}</text>
-          <text class="poem-title">{{ poem.t }}</text>
-          <text class="poem-author">〔{{ poem.d }}〕{{ poem.a }}</text>
+          <text class="poem-title" :style="{ fontSize: titleFont + 'rpx' }">{{ display(poem.t) }}</text>
+          <text class="poem-author">〔{{ poem.d }}〕{{ display(poem.a) }}</text>
         </view>
-        <view class="lines" :class="'font-' + lineFont">
-          <view v-for="(line, li) in ann.lines" :key="li" class="line" :class="{ 'grid-line': layout === 'g' }">
+        <view class="lines" :style="{ fontSize: scaledFont + 'rpx' }">
+          <view v-for="(line, li) in ann.lines" :key="li" class="line" :class="{ 'grid-line': layout === 'g' }" :style="{ marginBottom: (layout === 'g' ? gridGap : lineGap) + 'rpx' }">
             <view
               v-for="(c, ci) in line"
               :key="ci"
               class="char"
               :class="{ grid: layout === 'g', punct: isPunct(c), blank: isBlank(li, ci), cur: isCurBlank(li, ci), right: isRight(li, ci), wrong: isWrong(li, ci), hide: isHidden(li, ci) }"
-              :style="layout === 'g' ? {} : { width: cellW + 'rpx' }"
+              :style="layout === 'g' ? { width: gridCell + 'rpx' } : { width: cellW + 'rpx' }"
               @tap="onChar(li, ci)"
             >
               <text v-if="isWrong(li, ci)" class="correct-hint">{{ rightAnswer(li, ci) }}</text>
               <block v-if="layout === 'g'">
-                <view v-if="showPinyin" class="py"><text>{{ (c.py && !isPunct(c)) ? c.py : '' }}</text></view>
-                <view class="hz"><text>{{ displayChar(li, ci, c) }}</text></view>
+                <view v-if="showPinyin" class="py" :style="{ height: gridPy + 'rpx', lineHeight: gridPy + 'rpx', fontSize: Math.round(17 * pyScale) + 'rpx' }"><text>{{ (c.py && !isPunct(c)) ? c.py : '' }}</text></view>
+                <view class="hz" :style="{ width: gridCell + 'rpx', height: gridCell + 'rpx', lineHeight: gridCell + 'rpx', fontSize: gridFont + 'rpx' }"><text>{{ displayChar(li, ci, c) }}</text></view>
+                <text v-if="pzAt(li, ci)" class="pz" :class="pzClass(li, ci)">{{ pzLabel(li, ci) }}</text>
               </block>
               <block v-else>
-                <text v-if="showPinyin && c.py && !isPunct(c)" class="py">{{ c.py }}</text>
+                <text v-if="showPinyin && c.py && !isPunct(c)" class="py" :style="{ fontSize: pyFont + 'rpx' }">{{ c.py }}</text>
                 <text class="hz">{{ displayChar(li, ci, c) }}</text>
+                <text v-if="pzAt(li, ci)" class="pz" :class="pzClass(li, ci)">{{ pzLabel(li, ci) }}</text>
               </block>
             </view>
           </view>
@@ -77,39 +80,42 @@
       </block>
       <!-- 竖排：从右往左，题目列在最右，每句一列依次向左；带拼音时汉字列右侧单列拼音 -->
       <block v-else>
-        <view class="vwrap">
+        <view class="vwrap" :class="{ ltr: settings.verticalDir === 'ltr' }">
           <view class="vside">
             <view class="vchars">
-              <view v-for="(c, i) in titleChars" :key="i" class="vchar">
-                <text class="vtitle-hz">{{ c.ch }}</text>
+              <view v-for="(c, i) in titleChars" :key="i" class="vchar" :style="{ width: vCharSize + 'rpx', height: vCharSize + 'rpx' }">
+                <text class="vtitle-hz" :style="{ fontSize: vTitleFont + 'rpx' }">{{ c.ch }}</text>
               </view>
-              <text class="vauthor">〔{{ poem.d }}〕{{ poem.a }}</text>
+              <text class="vauthor">〔{{ poem.d }}〕{{ display(poem.a) }}</text>
             </view>
             <view v-if="showPinyin" class="vpys">
-              <text v-for="(c, i) in titleChars" :key="i" class="vpy">{{ c.py }}</text>
+              <text v-for="(c, i) in titleChars" :key="i" class="vpy" :style="{ height: vCharSize + 'rpx', lineHeight: vCharSize + 'rpx', fontSize: pyFont + 'rpx' }">{{ c.py }}</text>
             </view>
           </view>
-          <view v-for="(line, li) in ann.lines" :key="li" class="vcol">
+          <view v-for="(line, li) in ann.lines" :key="li" class="vcol" :style="settings.verticalDir === 'ltr' ? { marginRight: vGap + 'rpx' } : { marginLeft: vGap + 'rpx' }">
             <view class="vchars">
               <view
                 v-for="(c, ci) in line"
                 :key="ci"
                 class="vchar"
                 :class="{ blank: isBlank(li, ci), cur: isCurBlank(li, ci), right: isRight(li, ci), wrong: isWrong(li, ci), hide: isHidden(li, ci) }"
+                :style="{ width: vCharSize + 'rpx', height: vCharSize + 'rpx' }"
                 @tap="onChar(li, ci)"
               >
                 <text v-if="isWrong(li, ci)" class="vcorrect-hint">{{ rightAnswer(li, ci) }}</text>
-                <text class="vhz">{{ displayChar(li, ci, c) }}</text>
+                <text class="vhz" :style="{ fontSize: vHzFont + 'rpx' }">{{ displayChar(li, ci, c) }}</text>
+                <text v-if="pzAt(li, ci)" class="vpz" :class="pzClass(li, ci)">{{ pzLabel(li, ci) }}</text>
               </view>
             </view>
             <view v-if="showPinyin" class="vpys">
-              <text v-for="(c, ci) in line" :key="ci" class="vpy">{{ (c.py && !isPunct(c)) ? c.py : '' }}</text>
+              <text v-for="(c, ci) in line" :key="ci" class="vpy" :style="{ height: vCharSize + 'rpx', lineHeight: vCharSize + 'rpx', fontSize: pyFont + 'rpx' }">{{ (c.py && !isPunct(c)) ? c.py : '' }}</text>
             </view>
           </view>
         </view>
       </block>
       <view class="seal"><text>{{ poem.type || '诗' }}</text></view>
     </view>
+    <view v-if="pzEnabled" class="pz-legend"><text>平 平声 · 仄 仄声 · 入 入声（按仄） 参考</text></view>
 
     <!-- 默写批改结果：填完后显示在原页面诗卡下方 -->
     <view v-if="viewMode === 'dictate' && dictPhase === 'graded'" class="grade-card">
@@ -147,7 +153,7 @@
     <view v-if="viewMode === 'dictate' && dictPadOpen && dictPhase === 'filling'" class="dict-mask" @tap="closeDictPad">
       <view class="dictate-pad" @tap.stop>
         <view class="dictate-hint">
-          <text v-for="(hc, hi) in hintChars" :key="hi" class="hint-char" :class="hc.cls">{{ hc.ch }}</text>
+          <text v-for="(hc, hi) in hintChars" :key="hi" class="hint-char" :class="hc.cls">{{ display(hc.ch) }}</text>
         </view>
         <view v-if="curBlankObj" class="dictate-opts">
           <view
@@ -172,35 +178,35 @@
           <block v-if="sec.key === 'ci'">
             <view v-for="(it, i) in ciList" :key="i" class="ci-row">
               <text class="ci-word">{{ it.w }}：</text>
-              <text class="ci-desc">{{ it.m }}</text>
+              <text class="ci-desc">{{ display(it.m) }}</text>
             </view>
             <view v-if="errList.length" class="sub-block">
               <text class="sub-title">容易读错的音</text>
               <view v-for="(e, i) in errList" :key="i" class="ci-row">
-                <text class="ci-desc">· {{ e }}</text>
+                <text class="ci-desc">· {{ display(e) }}</text>
               </view>
             </view>
           </block>
           <block v-else-if="sec.key === 'yi'">
             <view v-if="note.ti" class="ci-row">
               <text class="ci-word">题目：</text>
-              <text class="ci-desc">{{ note.ti }}</text>
+              <text class="ci-desc">{{ display(note.ti) }}</text>
             </view>
-            <text v-if="sec.body" class="sec-text">{{ sec.body }}</text>
+            <text v-if="sec.body" class="sec-text">{{ display(sec.body) }}</text>
           </block>
           <block v-else-if="sec.key === 'map'">
             <view v-if="mapData" class="mind">
-              <view class="mind-root"><text>{{ mapData.root }}</text></view>
+              <view class="mind-root"><text>{{ display(mapData.root) }}</text></view>
               <view v-for="(b, i) in mapData.branches" :key="i" class="mind-branch">
-                <text class="mind-name">{{ b.name }}</text>
+                <text class="mind-name">{{ display(b.name) }}</text>
                 <view class="mind-items">
-                  <text v-for="(it, j) in b.items" :key="j" class="mind-item">{{ it }}</text>
+                  <text v-for="(it, j) in b.items" :key="j" class="mind-item">{{ display(it) }}</text>
                 </view>
               </view>
             </view>
           </block>
           <block v-else>
-            <text v-if="sec.body" class="sec-text">{{ sec.body }}</text>
+            <text v-if="sec.body" class="sec-text">{{ display(sec.body) }}</text>
           </block>
         </view>
       </view>
@@ -236,6 +242,9 @@ import notesData from '../../data/notes.json'
 import poetsData from '../../data/poets.json'
 import readings from '../../data/readings.json'
 import { annotatePoem, annotateLine, loadFixes, splitLines } from '../../utils/pinyin.js'
+import { settings, fontFamily, paperTheme, FONT_SCALE, PY_SCALE, SPACE_SCALE } from '../../utils/settings.js'
+import { display } from '../../utils/zh.js'
+import { isJinti, pingzeLines } from '../../utils/pingze.js'
 
 const MODES = [
   { key: 'read', label: '读' },
@@ -253,6 +262,8 @@ const RECITE_KEY = 'scq_recite'
 export default {
   data() {
     return {
+      settings,
+      display,
       modes: MODES,
       layouts: LAYOUTS,
       poem: { t: '', a: '', d: '', type: '诗', lines: [] },
@@ -267,6 +278,8 @@ export default {
       dictateLevel: 'easy',
       layout: 'h',
       layoutBeforeGrid: 'h',
+      lastVerticalDir: settings.verticalDir,
+      lastReadingOpts: { textbook: settings.textbookFix, recite: settings.reciteOld },
       showPinyin: false,
       open: { yi: true, ci: false, author: false, bei: false, qing: false, sum: false, map: false, source: false, k12: false },
       revealed: [],
@@ -285,10 +298,57 @@ export default {
     key() {
       return `${this.poem.t}|${this.poem.a}`
     },
-    // 横排每字等宽字格（随字号缩放），保证各行等宽对齐，不被拼音长短撑歪
-    cellW() {
-      return Math.round(this.lineFont * 1.2)
+    // 诗文正文所用字体（来自设置页）；H5 已按需注入远程字体，小程序为系统字体族兜底
+    poemFont() {
+      return fontFamily()
     },
+    // 平仄标注：仅五七言绝句/律诗，且设置开启
+    pzEnabled() {
+      return !!(settings.pingze && isJinti(this.poem.lines))
+    },
+    pzLines() {
+      return this.pzEnabled ? pingzeLines(this.ann.lines) : []
+    },
+    // 纸面主题：页面底色 + 诗卡用色通过 CSS 变量下发
+    theme() {
+      return paperTheme()
+    },
+    themeVars() {
+      const t = this.theme
+      return {
+        backgroundColor: t.page,
+        '--scq-bg': t.bg,
+        '--scq-ink': t.ink,
+        '--scq-sub': t.sub,
+        '--scq-line': t.line,
+      }
+    },
+    cardStyle() {
+      const t = this.theme
+      return {
+        fontFamily: this.poemFont,
+        backgroundColor: t.bg,
+        borderColor: t.line,
+        color: t.ink,
+      }
+    },
+    // 字号 / 拼音 / 行距档位：由设置页控制，随设置对象响应式更新
+    fontScale() { return FONT_SCALE[settings.fontSize] || 1 },
+    pyScale() { return PY_SCALE[settings.pinyinSize] || 1 },
+    spaceScale() { return SPACE_SCALE[settings.lineSpacing] || 1 },
+    scaledFont() { return Math.round(this.lineFont * this.fontScale) },
+    cellW() { return Math.round(this.scaledFont * 1.2) },
+    gridCell() { return Math.round(76 * this.fontScale) },
+    gridFont() { return Math.round(54 * this.fontScale) },
+    pyFont() { return Math.round(18 * this.pyScale) },
+    gridPy() { return Math.round(34 * this.pyScale) },
+    lineGap() { return Math.round(20 * this.spaceScale) },
+    gridGap() { return Math.round(16 * this.spaceScale) },
+    vGap() { return Math.round(14 * this.spaceScale) },
+    vCharSize() { return Math.round(54 * this.fontScale) },
+    vHzFont() { return Math.round(36 * this.fontScale) },
+    titleFont() { return Math.round(46 * this.fontScale) },
+    vTitleFont() { return Math.round(34 * this.fontScale) },
     // 默写已填的空格数
     filledCount() {
       return this.blankList.filter((b) => b.filled).length
@@ -322,7 +382,7 @@ export default {
       const line = this.ann.lines[b.li] || []
       return line.map((c, ci) => {
         const blank = this.blankAt(b.li, ci)
-        if (!blank) return { ch: c.char, cls: '' }
+        if (!blank) return { ch: display(c.char), cls: '' }
         if (blank.filled) return { ch: blank.filled, cls: 'hint-filled' }
         return { ch: '　', cls: blank === b ? 'hint-cur' : 'hint-blank' }
       })
@@ -332,41 +392,54 @@ export default {
     },
     poetBio() {
       const p = poetsData.poets[this.poem.a]
-      return p ? p.bio || '' : ''
+      return p ? display(p.bio || '') : ''
     },
     ciList() {
       const ci = this.note.ci || {}
-      return Object.keys(ci).map((w) => ({ w, m: ci[w] }))
+      return Object.keys(ci).map((w) => ({ w: display(w), m: display(ci[w]) }))
     },
     // 易错读音（数据可选字段 err），无则返回空数组
     errList() {
-      return Array.isArray(this.note.err) ? this.note.err : []
+      return Array.isArray(this.note.err) ? this.note.err.map(display) : []
     },
     // 诗词导图（数据可选字段 map：{ root, branches:[{ name, items }] }）
     mapData() {
-      return this.note.map && Array.isArray(this.note.map.branches) ? this.note.map : null
+      return this.note.map && Array.isArray(this.note.map.branches)
+        ? { root: display(this.note.map.root), branches: this.note.map.branches.map((b) => ({ name: display(b.name), items: b.items.map(display) })) }
+        : null
     },
     k12Source() {
       // 教材出处：优先数据里的完整 k12 字段，其次「学段 · 年级」，无则空
-      if (this.note.k12) return this.note.k12
+      if (this.note.k12) return display(this.note.k12)
       if (this.poem.tb) {
-        return [this.poem.stage, this.poem.grade].filter(Boolean).join(' · ') || '课本必背'
+        return display([this.poem.stage, this.poem.grade].filter(Boolean).join(' · ') || '课本必背')
       }
       return ''
     },
     sections() {
       return [
-        { key: 'yi', title: '释义', body: this.note.yi || '' },
+        { key: 'yi', title: '释义', body: display(this.note.yi || '') },
         { key: 'ci', title: '注释', body: '' },
         { key: 'author', title: '作者', body: this.poetBio || '' },
-        { key: 'bei', title: '背景', body: this.note.bei || '' },
-        { key: 'qing', title: '鉴赏', body: this.note.qing || '' },
-        { key: 'sum', title: '归纳', body: this.note.sum || '' },
+        { key: 'bei', title: '背景', body: display(this.note.bei || '') },
+        { key: 'qing', title: '鉴赏', body: display(this.note.qing || '') },
+        { key: 'sum', title: '归纳', body: display(this.note.sum || '') },
         { key: 'map', title: '导图', body: '' },
-        { key: 'source', title: '出处', body: this.note.source || '' },
+        { key: 'source', title: '出处', body: display(this.note.source || '') },
         { key: 'k12', title: 'K12出处', body: this.k12Source },
       ]
     },
+  },
+  onShow() {
+    // 从设置页改了竖排方向后返回，自动切到竖排预览新方向
+    if (settings.verticalDir !== this.lastVerticalDir) {
+      this.lastVerticalDir = settings.verticalDir
+      if (this.layout !== 'v') this.switchLayout('v')
+    }
+    if (settings.textbookFix !== this.lastReadingOpts.textbook || settings.reciteOld !== this.lastReadingOpts.recite) {
+      this.lastReadingOpts = { textbook: settings.textbookFix, recite: settings.reciteOld }
+      this.loadPoem()
+    }
   },
   onLoad(options) {
     loadFixes(readings)
@@ -389,13 +462,13 @@ export default {
       // 一句一行：诗库按「两句一行」存储，按标点拆开后逐句注音、逐句显示。
       const lines = splitLines(src.lines)
       this.poem = { ...src, lines }
-      this.ann = annotatePoem({ ...src, lines }, { textbook: true, recite: false })
+      this.ann = annotatePoem({ ...src, lines }, { textbook: settings.textbookFix, recite: settings.reciteOld })
       try {
-        const tAnn = annotateLine(src.t, { textbook: false, recite: false })
-        this.titleChars = tAnn.map((c) => ({ ch: c.char, py: c.py || '' }))
+        const tAnn = annotateLine(src.t, { textbook: settings.textbookFix, recite: settings.reciteOld })
+        this.titleChars = tAnn.map((c) => ({ ch: display(c.char), py: c.py || '' }))
         this.titlePy = tAnn.map((c) => c.py).filter(Boolean).join(' ')
       } catch (e) {
-        this.titleChars = Array.from(src.t || '').map((ch) => ({ ch, py: '' }))
+        this.titleChars = Array.from(src.t || '').map((ch) => ({ ch: display(ch), py: '' }))
         this.titlePy = ''
       }
       const maxLen = lines.reduce((m, l) => Math.max(m, Array.from(l).length), 1)
@@ -466,6 +539,17 @@ export default {
     isPunct(c) {
       return !c.isHan && !c.miss
     },
+    // 平仄：默写未填的空格不显示，避免泄题
+    pzAt(li, ci) {
+      if (!this.pzEnabled || (this.viewMode === 'dictate' && this.isBlank(li, ci))) return ''
+      return (this.pzLines[li] || [])[ci] || ''
+    },
+    pzLabel(li, ci) {
+      return { p: '平', z: '仄', r: '入' }[this.pzAt(li, ci)] || ''
+    },
+    pzClass(li, ci) {
+      return 'pz-' + this.pzAt(li, ci)
+    },
     cellKey(li, ci) {
       return `${li}-${ci}`
     },
@@ -500,7 +584,7 @@ export default {
     // 填错时浮现的正确答案
     rightAnswer(li, ci) {
       const b = this.blankAt(li, ci)
-      return b ? b.ans : ''
+      return b ? display(b.ans) : ''
     },
     isHidden(li, ci) {
       if (this.viewMode !== 'recite') return false
@@ -525,8 +609,8 @@ export default {
           return b.filled ? b.filled : (this.layout === 'h' ? '　' : '□')
         }
       }
-      if (this.isHidden(li, ci)) return c.isHan ? '○' : c.char
-      return c.char
+      if (this.isHidden(li, ci)) return c.isHan ? '○' : display(c.char)
+      return display(c.char)
     },
     onChar(li, ci) {
       if (this.viewMode === 'read') return
@@ -690,22 +774,22 @@ export default {
       x.font = '30px sans-serif'
       x.fillText(this.titlePy, W / 2, py + 80)
       x.fillStyle = '#2b2622'
-      x.font = 'bold 60px serif'
-      x.fillText(this.poem.t, W / 2, py + 150)
+      x.font = `bold 60px ${this.poemFont}`
+      x.fillText(display(this.poem.t), W / 2, py + 150)
       x.fillStyle = '#9a9184'
       x.font = '28px sans-serif'
-      x.fillText(`〔${this.poem.d}〕${this.poem.a}`, W / 2, py + 200)
+      x.fillText(`〔${this.poem.d}〕${display(this.poem.a)}`, W / 2, py + 200)
       x.fillStyle = '#2b2622'
       const font = Math.max(30, Math.min(46, Math.floor(620 / Math.max(...this.poem.lines.map((l) => Array.from(l).length)))))
-      x.font = `${font}px serif`
+      x.font = `${font}px ${this.poemFont}`
       this.poem.lines.forEach((line, i) => {
-        x.fillText(line, W / 2, py + 320 + i * (font + 26))
+        x.fillText(display(line), W / 2, py + 320 + i * (font + 26))
       })
       x.fillStyle = '#b5352a'
       x.fillRect(px + cw - 92, py + ch - 110, 60, 60)
       x.fillStyle = '#fbf3ec'
       x.font = '38px serif'
-      x.fillText('吟', px + cw - 62, py + ch - 66)
+      x.fillText((this.poem.type || '诗').slice(0, 1), px + cw - 62, py + ch - 66)
       x.fillStyle = '#8b8275'
       x.font = '24px sans-serif'
       x.fillText('爱上诗词曲 · 一个辅助学习语文的小程序', W / 2, H - 34)
@@ -724,13 +808,13 @@ export default {
       ctx.setTextAlign('center')
       ctx.setFillStyle('#2b2622')
       ctx.setFontSize(30)
-      ctx.fillText(this.poem.t, W / 2, 90)
+      ctx.fillText(display(this.poem.t), W / 2, 90)
       ctx.setFillStyle('#9a9184')
       ctx.setFontSize(14)
-      ctx.fillText(`〔${this.poem.d}〕${this.poem.a}`, W / 2, 120)
+      ctx.fillText(`〔${this.poem.d}〕${display(this.poem.a)}`, W / 2, 120)
       ctx.setFillStyle('#2b2622')
       ctx.setFontSize(20)
-      this.poem.lines.forEach((line, i) => ctx.fillText(line, W / 2, 190 + i * 40))
+      this.poem.lines.forEach((line, i) => ctx.fillText(display(line), W / 2, 190 + i * 40))
       ctx.draw(false, () => {
         uni.canvasToTempFilePath({
           canvasId: 'shareCanvas',
@@ -997,6 +1081,10 @@ export default {
   padding: 6rpx 0 4rpx;
 }
 .vside { display: flex; flex-direction: row; align-items: flex-start; margin-left: 18rpx; }
+.vwrap.ltr { flex-direction: row; }
+.vwrap.ltr .vside, .vwrap.ltr .vcol { flex-direction: row-reverse; margin-left: 0; margin-right: 18rpx; }
+.vwrap.ltr .vcol { margin-right: 14rpx; }
+.vwrap.ltr .vauthor { writing-mode: vertical-lr; }
 .vcol { display: flex; flex-direction: row; align-items: flex-start; margin-left: 14rpx; }
 .vchars { display: flex; flex-direction: column; align-items: center; }
 .vchar { position: relative; width: 54rpx; height: 54rpx; display: flex; align-items: center; justify-content: center; }
@@ -1086,4 +1174,37 @@ export default {
 .share-close { margin-top: 20rpx; padding: 12rpx 48rpx; border: 1rpx solid #d9cdb8; border-radius: 36rpx; }
 .share-close text { font-size: 26rpx; color: #6b6259; }
 .off-canvas { position: absolute; left: -9999rpx; top: -9999rpx; width: 375px; height: 560px; }
+
+/* 纸面主题：由设置页下发的 CSS 变量统一控制（夜读为深色），保留原色作兜底 */
+.paper-photo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-size: cover; background-position: center; opacity: .16; z-index: 0; }
+.poem-card > *:not(.paper-photo) { position: relative; z-index: 1; }
+.poem-card .seal { position: absolute; z-index: 2; }
+.poem-card { background-color: var(--scq-bg, #fffdf7); border-color: var(--scq-line, #e8ddc9); }
+.poem-title, .hz, .vhz, .vtitle-hz { color: var(--scq-ink, #2b2622); }
+.poem-author, .title-py, .py, .vpy, .dictate-stat { color: var(--scq-sub, #8b8275); }
+.seg, .pinyin-toggle, .recite-sub, .reshuffle, .pager-btn, .dictate-pad, .grade-card {
+  background-color: var(--scq-bg, #fffdf7);
+  border-color: var(--scq-line, #e8ddc9);
+}
+.seg-item text, .pinyin-toggle text, .recite-sub text, .reshuffle text, .pager-btn text, .dictate-tip, .sec-text, .ci-desc, .mind-item { color: var(--scq-ink, #2b2622); }
+.seg-item.on { background-color: var(--scq-ink, #3a3531); }
+.seg-item.on text { color: var(--scq-bg, #fff); }
+.pinyin-toggle.on, .recite-sub.on { background-color: #f6e2de; }
+.pinyin-toggle.on text, .recite-sub.on text { color: #b5352a; }
+.sec { border-color: var(--scq-line, #e8ddc9); }
+.sec-title, .ci-word, .mind-name, .sub-title { color: var(--scq-ink, #2b2622); }
+.mind-item { background-color: var(--scq-bg, #f4ecdc); }
+/* 字号 / 拼音 / 行距档位：由行内样式下发，这里让汉字继承行字号 */
+.lines .hz { font-size: inherit; }
+/* 平仄标注：汉字下方小字，入声按仄处理 */
+.pz { position: absolute; bottom: -20rpx; left: 0; right: 0; text-align: center; font-size: 17rpx; line-height: 1; color: #8b8275; pointer-events: none; }
+.pz-p { color: #3f6e2c; }
+.pz-z { color: #b5352a; }
+.pz-r { color: #8a5a1f; }
+.vpz { position: absolute; right: -12rpx; bottom: 0; font-size: 15rpx; line-height: 1; color: #8b8275; }
+.vpz.pz-p { color: #3f6e2c; }
+.vpz.pz-z { color: #b5352a; }
+.vpz.pz-r { color: #8a5a1f; }
+.pz-legend { text-align: right; margin-top: 10rpx; }
+.pz-legend text { font-size: 21rpx; color: #9a9184; }
 </style>

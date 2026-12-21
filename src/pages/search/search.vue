@@ -39,7 +39,7 @@
             :key="j"
             class="res-seg"
             :class="{ hit: p.hit }"
-          >{{ p.text }}</text>
+          >{{ display(p.text) }}</text>
         </view>
         <view class="res-meta">
           <text class="res-author">
@@ -48,7 +48,7 @@
               :key="j"
               class="res-seg"
               :class="{ hit: p.hit }"
-            >{{ p.text }}</text>
+            >{{ display(p.text) }}</text>
           </text>
           <text v-if="item.dynasty" class="res-dynasty">〔{{ item.dynasty }}〕</text>
           <text class="res-sep"> · </text>
@@ -58,7 +58,7 @@
               :key="j"
               class="res-seg"
               :class="{ hit: p.hit }"
-            >{{ p.text }}</text>
+            >{{ display(p.text) }}</text>
           </text>
         </view>
       </view>
@@ -73,11 +73,13 @@
 import poems from '../../data/poems.json'
 import { searchPoems } from '../../utils/search.js'
 import TabBar from '../../components/TabBar.vue'
+import { display } from '../../utils/zh.js'
 
 export default {
   components: { TabBar },
   data() {
     return {
+      display,
       keyword: '',
       results: [],
       total: poems.length,

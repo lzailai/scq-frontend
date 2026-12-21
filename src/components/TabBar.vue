@@ -22,6 +22,7 @@ const TABS = [
   { key: 'list', path: '/pages/list/list', label: '诗单', glyph: '▤' },
   { key: 'search', path: '/pages/search/search', label: '搜索', glyph: '⌕' },
   { key: 'mine', path: '/pages/mine/mine', label: '我的', glyph: '◉' },
+  { key: 'settings', path: '/pages/settings/settings', label: '设置', glyph: '⚙' },
 ]
 
 export default {

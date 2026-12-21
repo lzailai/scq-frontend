@@ -37,6 +37,14 @@
 				"navigationStyle": "custom",
 				"navigationBarTitleText": "我的"
 			}
+		},
+		{
+			"path": "pages/settings/settings",
+			"style": {
+				"navigationBarTitleText": "设置",
+				"navigationBarBackgroundColor": "#F7F3E8",
+				"navigationBarTextStyle": "black"
+			}
 		}
 	],
 	"globalStyle": {

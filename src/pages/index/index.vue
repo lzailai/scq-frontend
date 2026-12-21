@@ -1,9 +1,9 @@
 <template>
-  <view class="page">
+  <view class="page" :style="themeVars">
     <!-- 品牌顶栏 -->
     <view class="topbar">
       <view class="brand-wrap">
-        <view class="seal"><text class="seal-text">{{ poem.type }}</text></view>
+        <view class="seal"><text class="seal-text">{{ display(poem.type) }}</text></view>
         <view class="brand-text">
           <text class="brand-name">诗词曲</text>
           <text class="brand-sub">爱上诗词曲，一个辅助学习语文的小程序。</text>
@@ -14,16 +14,17 @@
     <!-- 日期与栏目 -->
     <view class="date-row">
       <text class="date-text">{{ dateText }}</text>
-      <text class="column-tag">今日一{{ poem.type }}</text>
+      <text class="column-tag">今日一{{ display(poem.type) }}</text>
     </view>
 
     <!-- 诗词卡片 -->
-    <view class="poem-card">
-      <text class="poem-title">{{ poem.title }}</text>
-      <text class="poem-author">〔{{ poem.dynasty }}〕{{ poem.author }}</text>
+    <view class="poem-card" :style="cardStyle">
+      <view v-if="settings.paper === 'custom' && settings.paperImage" class="paper-photo" :style="{ backgroundImage: 'url(' + settings.paperImage + ')' }"></view>
+      <text class="poem-title">{{ display(poem.title) }}</text>
+      <text class="poem-author">〔{{ poem.dynasty }}〕{{ display(poem.author) }}</text>
       <view class="poem-lines">
         <view v-for="(line, i) in poem.lines" :key="i" class="poem-line">
-          <text class="line-text" :style="{ fontSize: poem.lineFontSize + 'rpx' }">{{ line }}</text>
+          <text class="line-text" :style="{ fontSize: Math.round(poem.lineFontSize * fontScale) + 'rpx' }">{{ display(line) }}</text>
         </view>
       </view>
     </view>
@@ -81,6 +82,8 @@
 <script>
 import poems from '../../data/poems.json'
 import { splitLines } from '../../utils/pinyin.js'
+import { settings, fontFamily, paperTheme, FONT_SCALE } from '../../utils/settings.js'
+import { display } from '../../utils/zh.js'
 import TabBar from '../../components/TabBar.vue'
 
 const BASE_DATE = new Date(2026, 0, 1)
@@ -97,6 +100,8 @@ export default {
   components: { TabBar },
   data() {
     return {
+      settings,
+      display,
       allPoems: poems,
       stage: 'all',
       index: 0,
@@ -107,6 +112,21 @@ export default {
     }
   },
   computed: {
+    poemFont() {
+      return fontFamily()
+    },
+    fontScale() { return FONT_SCALE[settings.fontSize] || 1 },
+    theme() {
+      return paperTheme()
+    },
+    themeVars() {
+      const t = this.theme
+      return { backgroundColor: t.page, '--scq-bg': t.bg, '--scq-ink': t.ink, '--scq-sub': t.sub, '--scq-line': t.line }
+    },
+    cardStyle() {
+      const t = this.theme
+      return { fontFamily: this.poemFont, backgroundColor: t.bg, borderColor: t.line, color: t.ink }
+    },
     pool() {
       // 今日一诗以课本诗为主：'全部'取带年级的课本诗，保证短小、有徽章。
       if (this.stage === 'all') return this.allPoems.filter((p) => p.tb)
@@ -301,4 +321,16 @@ export default {
 .entry-title { font-size: 32rpx; font-weight: bold; color: #b5352a; }
 .entry-desc { font-size: 22rpx; color: #8b8275; margin-top: 14rpx; line-height: 1.5; }
 .bottom-space { height: 160rpx; }
+
+/* 纸面主题：设置页下发的 CSS 变量 */
+.page { background-color: var(--scq-page, #f6f2e9); }
+.paper-photo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-size: cover; background-position: center; opacity: .16; z-index: 0; }
+.poem-card { position: relative; overflow: hidden; background-color: var(--scq-bg, #fffdf7); border-color: var(--scq-line, #e8ddc9); }
+.poem-card > text, .poem-card > view:not(.paper-photo) { position: relative; z-index: 1; }
+.poem-title, .line-text { color: var(--scq-ink, #2b2622); }
+.poem-author, .date-text { color: var(--scq-sub, #8b8275); }
+.stage-tab, .stat-card, .entry-card { background-color: var(--scq-bg, #fffdf7); border-color: var(--scq-line, #e8ddc9); }
+.stage-tab text, .stat-label, .entry-desc { color: var(--scq-sub, #8b8275); }
+.stage-tab.on { background-color: var(--scq-ink, #3a3531); }
+.stage-tab.on text { color: var(--scq-bg, #fff); }
 </style>
