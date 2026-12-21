@@ -1,0 +1,51 @@
+{
+	"pages": [
+		{
+			"path": "pages/index/index",
+			"style": {
+				"navigationBarTitleText": "诗词曲",
+				"navigationBarBackgroundColor": "#F7F3E8",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/read/read",
+			"style": {
+				"navigationBarTitleText": "诗词曲",
+				"navigationBarBackgroundColor": "#F7F3E8",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/list/list",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "诗单"
+			}
+		},
+		{
+			"path": "pages/search/search",
+			"style": {
+				"navigationBarTitleText": "搜索",
+				"navigationBarBackgroundColor": "#F7F3E8",
+				"navigationBarTextStyle": "black"
+			}
+		},
+		{
+			"path": "pages/mine/mine",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "我的"
+			}
+		}
+	],
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "诗词曲",
+		"navigationBarBackgroundColor": "#F7F3E8",
+		"backgroundColor": "#F7F3E8",
+		"app-plus": {
+			"background": "#F7F3E8"
+		}
+	}
+}
