@@ -1,5 +1,5 @@
 <template>
-  <view class="tabbar">
+  <view class="tabbar" :style="barStyle">
     <view
       v-for="(item, i) in tabs"
       :key="item.path"
@@ -16,6 +16,8 @@
 </template>
 
 <script>
+import { settings, uiTheme } from '../utils/settings.js'
+
 // 自定义底部导航：主动切换页面，避免依赖原生 tabBar 的图片资源。
 const TABS = [
   { key: 'today', path: '/pages/index/index', label: '今日', glyph: '☀' },
@@ -32,6 +34,19 @@ export default {
   },
   data() {
     return { tabs: TABS }
+  },
+  computed: {
+    // 底部导航跟随界面主题（夜读为深色），浅色下保持原配色
+    barStyle() {
+      const dark = settings.uiTheme === 'yedu'
+      const t = uiTheme()
+      return {
+        backgroundColor: t.bg,
+        borderTopColor: t.line,
+        '--scq-tab-sub': dark ? '#a8a69e' : '#a89e8f',
+        '--scq-tab-active': dark ? '#e5665a' : '#b5352a',
+      }
+    },
   },
   methods: {
     switchTab(item, i) {
@@ -74,18 +89,18 @@ export default {
 .glyph {
   font-size: 40rpx;
   line-height: 1;
-  color: #a89e8f;
+  color: var(--scq-tab-sub, #a89e8f);
 }
 .tab-item.active .glyph {
-  color: #b5352a;
+  color: var(--scq-tab-active, #b5352a);
 }
 .tab-label {
   font-size: 22rpx;
-  color: #a89e8f;
+  color: var(--scq-tab-sub, #a89e8f);
   margin-top: 6rpx;
 }
 .tab-item.active .tab-label {
-  color: #b5352a;
+  color: var(--scq-tab-active, #b5352a);
   font-weight: bold;
 }
 </style>

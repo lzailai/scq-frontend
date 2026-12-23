@@ -1,41 +1,55 @@
-// 字体按需加载：H5 只注入选中的那一种字体样式（远程开源字体，按 unicode-range 分片，用到才下载字形）；
-// 小程序端不下载字体文件，改用系统字体族兜底（见 settings.js 的 FONTS.family）。
+// 本地自托管字体（H5）：
+// 8 款开源字体的子集 woff2 打进包内（src/assets/fonts，由 scripts/subset-fonts.py 生成），
+// 仅声明 @font-face，不加载任何外部域名资源；浏览器按页面实际用到的字体族按需下载对应文件。
+// 小程序端不加载字体文件，改用系统字体族兜底（见 settings.js 的 FONTS.family）。
 import { settings } from './settings.js'
 
-const GF = 'https://fonts.googleapis.cn/css2?family='
-const HREF = {
-  // 朱雀仿宋托管在原项目公开站点（SIL OFL 1.1，按 unicode-range 分 129 片）
-  fang: 'https://ttnan.github.io/yinshi/fonts/zhuque-fangsong/zhuque-fangsong.css',
-  song: GF + 'Noto+Serif+SC:wght@400&display=swap',
-  kai: 'https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css',
-  hei: GF + 'Noto+Sans+SC:wght@400&display=swap',
-  xiaowei: GF + 'ZCOOL+XiaoWei&display=swap',
-  mashan: GF + 'Ma+Shan+Zheng&display=swap',
-  kuaile: GF + 'ZCOOL+KuaiLe&display=swap',
-  longcang: GF + 'Long+Cang&display=swap',
+let fontUrls = {}
+// #ifdef H5
+const files = import.meta.glob('../assets/fonts/*.woff2', { eager: true, query: '?url', import: 'default' })
+Object.keys(files).forEach((path) => {
+  const key = path.split('/').pop().replace(/\.woff2$/i, '')
+  fontUrls[key] = files[path]
+})
+// #endif
+
+// key → @font-face 字体族（与 settings.js FONTS.family 首项一致）
+const FACES = {
+  fang: 'Zhuque Fangsong',
+  song: 'Noto Serif SC',
+  kai: 'LXGW WenKai',
+  hei: 'Noto Sans SC',
+  xiaowei: 'ZCOOL XiaoWei',
+  mashan: 'Ma Shan Zheng',
+  kuaile: 'ZCOOL KuaiLe',
+  longcang: 'Long Cang',
 }
 
-const loaded = new Set()
+let injected = false
 
-export function loadFont(key) {
+function ensureFaces() {
   // #ifdef H5
-  if (typeof document === 'undefined' || !HREF[key]) return
-  const id = 'scq-font-' + key
-  if (document.getElementById(id) || loaded.has(key)) return
-  const link = document.createElement('link')
-  link.rel = 'stylesheet'
-  link.id = id
-  link.href = HREF[key]
-  document.head.appendChild(link)
-  loaded.add(key)
+  if (injected || typeof document === 'undefined') return
+  injected = true
+  const css = Object.keys(FACES)
+    .filter((key) => fontUrls[key])
+    .map((key) => `@font-face{font-family:"${FACES[key]}";src:url("${fontUrls[key]}") format("woff2");font-weight:400;font-style:normal;font-display:swap;}`)
+    .join('')
+  const style = document.createElement('style')
+  style.id = 'scq-fonts'
+  style.textContent = css
+  document.head.appendChild(style)
   // #endif
 }
 
-/** 设置页打开时给 8 个字体卡片载入预览字形（同样只下载卡片上用到的那几个字所在分片） */
+/** 注入本地 @font-face 声明（字形文件由浏览器在用到该字体族时才下载） */
+export function loadFont() {
+  ensureFaces()
+}
+
+/** 设置页 8 款字体卡片预览：声明已含全部字体，无需额外注入 */
 export function loadPreviews() {
-  // #ifdef H5
-  Object.keys(HREF).forEach(loadFont)
-  // #endif
+  ensureFaces()
 }
 
 export function initFonts() {

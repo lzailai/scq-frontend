@@ -6,19 +6,23 @@ const KEY = 'scq_settings'
 
 export const DEFAULTS = {
   font: 'fang',
-  paper: 'xuan',
-  paperImage: '',
+  paper: 'follow',        // 诗卡：默认跟随界面主题；选具体纸面则独立覆盖
+  paperImage: '',         // 诗卡自定义背景图（仅 custom 纸面用）
+  uiTheme: 'xuan',        // 界面主题：xuan 白天 / yedu 夜读，作用于全局（除诗卡外）
+  uiPaperImage: '',       // 界面背景图（全局铺底）
   fontSize: 'mid',
   pinyinSize: 'mid',
   lineSpacing: 'mid',
+  readSpeed: 'normal',    // 朗读语速：slow / normal / fast
   traditional: false,
+  lineMode: 'element',    // 分行方式：element 按数据一行（一元素一行）/ flow 自动折行（按最长分句定字号）
   verticalDir: 'rtl',
   textbookFix: true,
   reciteOld: false,
   pingze: false,
 }
 
-// 8 款字体：name 名称、note 出处、family 字体栈（H5 远程字体在 T2 按需注入；小程序用系统字体兜底）
+// 8 款字体：name 名称、note 出处、family 字体栈（H5 用包内自托管子集字体，见 fonts.js；小程序用系统字体兜底）
 export const FONTS = [
   { key: 'fang', name: '仿宋', note: '朱雀仿宋', family: '"Zhuque Fangsong", "STFangsong", "FangSong", serif' },
   { key: 'song', name: '宋体', note: '思源宋体', family: '"Noto Serif SC", "Songti SC", "STSong", serif' },
@@ -45,7 +49,14 @@ export const PAPERS = [
 function load() {
   try {
     const saved = uni.getStorageSync(KEY)
-    if (saved && typeof saved === 'object') return Object.assign({}, DEFAULTS, saved)
+    if (saved && typeof saved === 'object') {
+      // 旧版本 paper=xuan/yedu 迁移：这两项已移入「界面主题」
+      if (saved.paper === 'yedu') { saved.uiTheme = 'yedu'; saved.paper = 'follow' }
+      else if (saved.paper === 'xuan') { saved.paper = 'follow' }
+      // 曾短暂持久化过读页排版，现已取消：竖排方向只是预设，排版由读/背/默页手动切换
+      delete saved.layout
+      return Object.assign({}, DEFAULTS, saved)
+    }
   } catch (e) { /* ignore */ }
   return Object.assign({}, DEFAULTS)
 }
@@ -59,6 +70,7 @@ watch(settings, (v) => {
 export function resetSettings() {
   Object.assign(settings, DEFAULTS)
   settings.paperImage = ''
+  settings.uiPaperImage = ''
   try { uni.removeStorageSync(KEY) } catch (e) { /* ignore */ }
 }
 
@@ -67,8 +79,63 @@ export function fontFamily() {
   return f ? f.family : FONTS[0].family
 }
 
+// 界面主题选项：宣纸（白天）/ 夜读（夜间），作用于全局（除诗卡外）
+export const UI_THEMES = PAPERS.filter((p) => p.key === 'xuan' || p.key === 'yedu')
+
+export function uiTheme() {
+  return UI_THEMES.find((p) => p.key === settings.uiTheme) || UI_THEMES[0]
+}
+
+// 诗卡主题：paper 为 follow（默认）时跟随界面主题；选了具体纸面则用独立纸面，不被界面覆盖
 export function paperTheme() {
-  return PAPERS.find((p) => p.key === settings.paper) || PAPERS[0]
+  if (settings.paper === 'follow') return uiTheme()
+  return PAPERS.find((p) => p.key === settings.paper) || uiTheme()
+}
+
+// 界面背景样式：主题底色 + 可选的本机背景图（铺在页面最底层，不影响诗卡）
+export function uiPageStyle() {
+  const t = uiTheme()
+  const style = { backgroundColor: t.page }
+  if (settings.uiPaperImage) {
+    style.backgroundImage = `url(${settings.uiPaperImage})`
+    style.backgroundSize = 'cover'
+    style.backgroundPosition = 'center'
+    style.backgroundRepeat = 'no-repeat'
+    style.backgroundAttachment = 'fixed'
+  }
+  return style
+}
+
+// 控件主题变量：让学段标签、搜索框/结果卡、分段选择器等非诗卡控件跟随界面主题。
+// 白天取值与现状完全一致，夜读取深色系，避免深色页面里出现浅色控件孤岛。
+export function uiCtrlVars() {
+  const dark = settings.uiTheme === 'yedu'
+  return {
+    '--scq-ctrl-track': dark ? '#2f3639' : '#efe9dc',   // 分段轨道/标签容器底
+    '--scq-ctrl-bg': dark ? '#252b2e' : '#fffdf7',      // 控件/卡片底
+    '--scq-ctrl-line': dark ? '#414a4d' : '#e8ddc9',    // 控件边线
+    '--scq-ctrl-ink': dark ? '#e9e2d2' : '#2b2622',     // 主文字
+    '--scq-ctrl-sub': dark ? '#a8a69e' : '#8b8275',     // 次要文字
+    '--scq-ctrl-active': dark ? '#b5352a' : '#3a3531',  // 首页学段选中底
+    '--scq-ctrl-sel-bg': dark ? '#3d464a' : '#fffdf7',  // 分段选中项底
+    '--scq-ctrl-sel-fg': dark ? '#f2e9d9' : '#b5352a',  // 分段选中项文字
+    '--scq-ctrl-accent': dark ? '#e5665a' : '#b5352a',  // 强调红
+    '--scq-ctrl-chip': dark ? '#333a3d' : '#eee7d8',    // 小圆底（清除按钮）
+    '--scq-ctrl-off': dark ? '#4a5256' : '#d9d3c8',     // 开关关闭轨道
+  }
+}
+
+// 同步微信原生导航栏配色到当前界面主题（顶部导航也属于「界面主题」范围）
+export function applyNavBar() {
+  // #ifdef MP-WEIXIN
+  try {
+    uni.setNavigationBarColor({
+      frontColor: settings.uiTheme === 'yedu' ? '#ffffff' : '#000000',
+      backgroundColor: uiTheme().page,
+      animation: { duration: 0, timingFunc: 'linear' },
+    })
+  } catch (e) { /* ignore */ }
+  // #endif
 }
 
 // 字号档位系数：读页/首页基准字号 × 系数

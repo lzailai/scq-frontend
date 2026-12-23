@@ -1,5 +1,5 @@
 <template>
-  <view class="page">
+  <view class="page" :style="uiVars">
     <!-- 字体 -->
     <view class="group">
       <text class="group-title">字体</text>
@@ -16,10 +16,10 @@
           <text class="font-note">{{ f.note }}</text>
         </view>
       </view>
-      <text class="desc">诗文所用字体，导出图片和打印也用它；只下载选中的第一种。</text>
+      <text class="desc">诗文所用字体，导出图片和打印也用它；H5 常规页面只加载选中的那一款，设置页预览会临时加载全部 8 款，小程序用系统字体近似显示。</text>
     </view>
 
-    <!-- 纸面 -->
+    <!-- 纸面（仅诗卡）：默认跟随界面主题；宣纸/夜读已移入界面主题 -->
     <view class="group">
       <text class="group-title">纸面</text>
       <view class="paper-grid">
@@ -35,7 +35,7 @@
           <text class="paper-name" :style="{ color: p.sub }">{{ p.label }}</text>
         </view>
       </view>
-      <text class="desc">自定义背景的图片只存在这台设备上，不会上传。</text>
+      <text class="desc">只作用于诗卡；「默认」会跟随界面主题。自定义背景的图片只存在这台设备上，不会上传。</text>
       <text v-if="s.paperImage" class="link" @tap="pickPaperImage">更换自定义背景图片</text>
     </view>
 
@@ -66,13 +66,21 @@
       </view>
     </view>
     <view class="row">
+      <text class="row-label">分行方式</text>
+      <view class="seg">
+        <view class="seg-item" :class="{ on: s.lineMode !== 'flow' }" @tap="set('lineMode', 'element')"><text>按数据一行</text></view>
+        <view class="seg-item" :class="{ on: s.lineMode === 'flow' }" @tap="set('lineMode', 'flow')"><text>自动折行</text></view>
+      </view>
+    </view>
+    <text class="row-desc">按数据一行：数组里一个元素显示一行（字号按最长行定）；自动折行：字号按最长分句定，放不下时在分句处折行</text>
+    <view class="row">
       <text class="row-label">竖排方向</text>
       <view class="seg">
         <view class="seg-item" :class="{ on: s.verticalDir === 'rtl' }" @tap="set('verticalDir', 'rtl')"><text>从右到左</text></view>
         <view class="seg-item" :class="{ on: s.verticalDir === 'ltr' }" @tap="set('verticalDir', 'ltr')"><text>从左到右</text></view>
       </view>
     </view>
-    <text class="row-desc">竖排时生效；在横排、田字格下点它会切到竖排</text>
+    <text class="row-desc">仅预设竖排时用的方向；读、背、默页手动点「竖排」后按此方向展示</text>
 
     <view class="reset-wrap"><text class="reset" @tap="reset">恢复默认</text></view>
 
@@ -104,6 +112,28 @@
       </view>
     </view>
 
+    <!-- 界面主题：全局（除诗卡外的所有内容），宣纸=白天 / 夜读=夜间 -->
+    <view class="divider"></view>
+    <view class="group">
+      <text class="group-title">界面主题</text>
+      <view class="paper-grid">
+        <view
+          v-for="t in uiThemes"
+          :key="t.key"
+          class="paper-card"
+          :class="{ on: s.uiTheme === t.key }"
+          :style="{ backgroundColor: t.bg, borderColor: t.line }"
+          @tap="set('uiTheme', t.key)"
+        >
+          <text class="paper-sample" :style="{ color: t.ink }">诗</text>
+          <text class="paper-name" :style="{ color: t.sub }">{{ t.label }}</text>
+        </view>
+      </view>
+      <text class="desc">作用于除诗卡外的所有界面；纸面选「默认」时诗卡也跟随这里。宣纸为白天效果，夜读为夜间效果。</text>
+      <text class="link" @tap="pickUiImage">{{ s.uiPaperImage ? '更换界面背景图' : '设置界面背景图' }}</text>
+      <text v-if="s.uiPaperImage" class="link" @tap="clearUiImage">清除界面背景图</text>
+    </view>
+
     <view class="bottom-space"></view>
     <TabBar :current="4" />
   </view>
@@ -111,16 +141,42 @@
 
 <script>
 import TabBar from '../../components/TabBar.vue'
-import { settings, resetSettings, FONTS, PAPERS } from '../../utils/settings.js'
+import { settings, resetSettings, FONTS, PAPERS, UI_THEMES } from '../../utils/settings.js'
+import { uiTheme, uiCtrlVars, applyNavBar } from '../../utils/settings.js'
 import { loadFont, loadPreviews } from '../../utils/fonts.js'
 
 export default {
   components: { TabBar },
+  computed: {
+    uiVars() {
+      const t = uiTheme()
+      const v = {
+        backgroundColor: t.page,
+        '--scq-ink': t.ink,
+        '--scq-sub': t.sub,
+        '--scq-line': t.line,
+        ...uiCtrlVars(),
+      }
+      if (settings.uiPaperImage) {
+        v.backgroundImage = `url(${settings.uiPaperImage})`
+        v.backgroundSize = 'cover'
+        v.backgroundPosition = 'center'
+        v.backgroundRepeat = 'no-repeat'
+        v.backgroundAttachment = 'fixed'
+      }
+      return v
+    },
+  },
   data() {
     return {
       s: settings,
       fonts: FONTS,
-      papers: PAPERS,
+      // 纸面分组：默认（跟随界面）+ 去掉宣纸/夜读的独立纸面
+      papers: [
+        { key: 'follow', label: '默认', name: '默认', bg: '#fffdf7', ink: '#2b2622', sub: '#8b8275', line: '#e8ddc9' },
+        ...PAPERS.filter((p) => p.key !== 'xuan' && p.key !== 'yedu'),
+      ],
+      uiThemes: UI_THEMES,
       sizeOpts: [
         { key: 'small', label: '小' }, { key: 'mid', label: '中' },
         { key: 'large', label: '大' }, { key: 'huge', label: '特大' },
@@ -136,6 +192,9 @@ export default {
   onLoad() {
     loadPreviews()
   },
+  onShow() {
+    applyNavBar()
+  },
   methods: {
     set(key, value) { this.s[key] = value },
     toggle(key) { this.s[key] = !this.s[key] },
@@ -147,8 +206,8 @@ export default {
       if (key === 'custom') { this.pickPaperImage(); return }
       this.s.paper = key
     },
-    // 自定义纸面：本机选图，压缩后只保存在本设备（H5 压缩为 dataURL，小程序 saveFile 持久化）
-    pickPaperImage() {
+    // 本机选图 + 压缩/持久化，回调拿到可用于背景的本地地址（H5 dataURL / 小程序 saveFile 路径）
+    pickImage(done) {
       uni.chooseImage({
         count: 1,
         success: (res) => {
@@ -163,23 +222,33 @@ export default {
             cv.width = Math.round(img.width * ratio)
             cv.height = Math.round(img.height * ratio)
             cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height)
-            this.s.paperImage = cv.toDataURL('image/jpeg', 0.78)
-            this.s.paper = 'custom'
+            done(cv.toDataURL('image/jpeg', 0.78))
           }
           img.src = path
           // #endif
           // #ifndef H5
           uni.saveFile({
             tempFilePath: path,
-            success: (saved) => {
-              this.s.paperImage = saved.savedFilePath
-              this.s.paper = 'custom'
-            },
+            success: (saved) => done(saved.savedFilePath),
             fail: () => uni.showToast({ title: '保存图片失败', icon: 'none' }),
           })
           // #endif
         },
       })
+    },
+    // 自定义纸面：图片只保存在本设备
+    pickPaperImage() {
+      this.pickImage((url) => {
+        this.s.paperImage = url
+        this.s.paper = 'custom'
+      })
+    },
+    // 界面背景图：全局铺底，只保存在本设备，不改纸面设置
+    pickUiImage() {
+      this.pickImage((url) => { this.s.uiPaperImage = url })
+    },
+    clearUiImage() {
+      this.s.uiPaperImage = ''
     },
     reset() {
       uni.showModal({
@@ -198,28 +267,28 @@ export default {
 </script>
 
 <style>
-.page { min-height: 100vh; background-color: #f7f3e8; padding: 24rpx 28rpx 0; box-sizing: border-box; }
+.page { min-height: 100vh; padding: 24rpx 28rpx 0; box-sizing: border-box; }
 .group { margin-bottom: 36rpx; }
-.group-title { display: block; font-size: 30rpx; color: #2b2622; font-weight: bold; margin-bottom: 18rpx; }
-.desc { display: block; font-size: 22rpx; color: #9a9184; line-height: 1.6; margin-top: 14rpx; }
-.link { display: block; font-size: 23rpx; color: #b5352a; text-decoration: underline; margin-top: 8rpx; }
+.group-title { display: block; font-size: 30rpx; color: var(--scq-ink, #2b2622); font-weight: bold; margin-bottom: 18rpx; }
+.desc { display: block; font-size: 22rpx; color: var(--scq-sub, #9a9184); line-height: 1.6; margin-top: 14rpx; }
+.link { display: block; font-size: 23rpx; color: var(--scq-ctrl-accent, #c0463b); text-decoration: underline; margin-top: 8rpx; }
 .font-grid { display: flex; flex-direction: row; flex-wrap: wrap; gap: 16rpx; }
 .font-card {
   width: calc((100% - 48rpx) / 4);
   min-height: 140rpx;
-  border: 2rpx solid #e2d9c8;
+  border: 2rpx solid var(--scq-ctrl-line, #e2d9c8);
   border-radius: 14rpx;
-  background-color: #fffdf7;
+  background-color: var(--scq-ctrl-bg, #fffdf7);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
 }
-.font-card.on { border-color: #b5352a; box-shadow: 0 0 0 2rpx rgba(181,53,42,.12); }
-.font-sample { font-size: 46rpx; color: #2b2622; line-height: 1.2; }
-.font-name { font-size: 24rpx; color: #6b6259; margin-top: 6rpx; }
-.font-note { font-size: 18rpx; color: #a89e8f; margin-top: 2rpx; transform: scale(.9); }
+.font-card.on { border-color: var(--scq-ctrl-accent, #b5352a); box-shadow: 0 0 0 2rpx rgba(181,53,42,.12); }
+.font-sample { font-size: 46rpx; color: var(--scq-ctrl-ink, #2b2622); line-height: 1.2; }
+.font-name { font-size: 24rpx; color: var(--scq-ctrl-sub, #6b6259); margin-top: 6rpx; }
+.font-note { font-size: 18rpx; color: var(--scq-ctrl-sub, #a89e8f); margin-top: 2rpx; transform: scale(.9); }
 .paper-grid { display: flex; flex-direction: row; flex-wrap: wrap; gap: 16rpx; }
 .paper-card {
   width: calc((100% - 48rpx) / 4);
@@ -236,22 +305,22 @@ export default {
 .paper-sample { font-size: 40rpx; line-height: 1.2; }
 .paper-name { font-size: 21rpx; margin-top: 4rpx; }
 .row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 18rpx 4rpx; }
-.row-label { font-size: 29rpx; color: #2b2622; font-weight: bold; }
-.row-desc { display: block; text-align: right; font-size: 21rpx; color: #9a9184; margin-top: -6rpx; }
-.seg { display: flex; flex-direction: row; background-color: #eee8dc; border-radius: 36rpx; padding: 5rpx; }
+.row-label { font-size: 29rpx; color: var(--scq-ink, #2b2622); font-weight: bold; }
+.row-desc { display: block; text-align: right; font-size: 21rpx; color: var(--scq-sub, #9a9184); margin-top: -6rpx; }
+.seg { display: flex; flex-direction: row; background-color: var(--scq-ctrl-track, #eee8dc); border-radius: 36rpx; padding: 5rpx; }
 .seg-item { padding: 10rpx 24rpx; border-radius: 32rpx; }
-.seg-item text { font-size: 25rpx; color: #7a7268; }
-.seg-item.on { background-color: #fffdf7; box-shadow: 0 2rpx 8rpx rgba(0,0,0,.06); }
-.seg-item.on text { color: #b5352a; font-weight: bold; }
+.seg-item text { font-size: 25rpx; color: var(--scq-ctrl-sub, #7a7268); }
+.seg-item.on { background-color: var(--scq-ctrl-sel-bg, #fffdf7); box-shadow: 0 2rpx 8rpx rgba(0,0,0,.06); }
+.seg-item.on text { color: var(--scq-ctrl-sel-fg, #b5352a); font-weight: bold; }
 .reset-wrap { display: flex; justify-content: flex-end; padding: 12rpx 4rpx 0; }
-.reset { font-size: 25rpx; color: #9a9184; text-decoration: underline; }
-.divider { height: 1rpx; background-color: #e2d9c8; margin: 32rpx 0 30rpx; }
-.switch-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 20rpx 4rpx; border-bottom: 1rpx solid #e8ddc9; }
+.reset { font-size: 25rpx; color: var(--scq-sub, #9a9184); text-decoration: underline; }
+.divider { height: 1rpx; background-color: var(--scq-line, #e2d9c8); margin: 32rpx 0 30rpx; }
+.switch-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 20rpx 4rpx; border-bottom: 1rpx solid var(--scq-ctrl-line, #e8ddc9); }
 .switch-text { flex: 1; margin-right: 20rpx; }
-.switch-title { display: block; font-size: 29rpx; color: #2b2622; font-weight: bold; }
-.switch-desc { display: block; font-size: 22rpx; color: #9a9184; line-height: 1.5; margin-top: 8rpx; }
-.switch { width: 84rpx; height: 48rpx; border-radius: 24rpx; background-color: #d9d3c8; padding: 4rpx; box-sizing: border-box; flex-shrink: 0; }
-.switch.on { background-color: #b5352a; }
+.switch-title { display: block; font-size: 29rpx; color: var(--scq-ink, #2b2622); font-weight: bold; }
+.switch-desc { display: block; font-size: 22rpx; color: var(--scq-sub, #9a9184); line-height: 1.5; margin-top: 8rpx; }
+.switch { width: 84rpx; height: 48rpx; border-radius: 24rpx; background-color: var(--scq-ctrl-off, #d9d3c8); padding: 4rpx; box-sizing: border-box; flex-shrink: 0; }
+.switch.on { background-color: var(--scq-ctrl-accent, #b5352a); }
 .knob { width: 40rpx; height: 40rpx; border-radius: 50%; background-color: #fff; box-shadow: 0 2rpx 6rpx rgba(0,0,0,.15); }
 .switch.on .knob { margin-left: 36rpx; }
 .bottom-space { height: 160rpx; }

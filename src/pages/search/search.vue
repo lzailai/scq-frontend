@@ -1,5 +1,5 @@
 <template>
-  <view class="page">
+  <view class="page" :style="uiVars">
     <!-- 搜索框 -->
     <view class="search-bar">
       <view class="search-box">
@@ -73,10 +73,25 @@
 import poems from '../../data/poems.json'
 import { searchPoems } from '../../utils/search.js'
 import TabBar from '../../components/TabBar.vue'
+import { uiTheme, settings, uiCtrlVars, applyNavBar } from '../../utils/settings.js'
 import { display } from '../../utils/zh.js'
 
 export default {
   components: { TabBar },
+  computed: {
+    uiVars() {
+      const t = uiTheme()
+      const v = { backgroundColor: t.page, ...uiCtrlVars() }
+      if (settings.uiPaperImage) {
+        v.backgroundImage = `url(${settings.uiPaperImage})`
+        v.backgroundSize = 'cover'
+        v.backgroundPosition = 'center'
+        v.backgroundRepeat = 'no-repeat'
+        v.backgroundAttachment = 'fixed'
+      }
+      return v
+    },
+  },
   data() {
     return {
       display,
@@ -85,6 +100,9 @@ export default {
       total: poems.length,
       timer: null,
     }
+  },
+  onShow() {
+    applyNavBar()
   },
   onUnload() {
     if (this.timer) clearTimeout(this.timer)
@@ -121,41 +139,41 @@ export default {
   flex-direction: row;
   align-items: center;
   height: 80rpx;
-  background-color: #fffdf7;
-  border: 1rpx solid #e4d9c3;
+  background-color: var(--scq-ctrl-bg, #fffdf7);
+  border: 1rpx solid var(--scq-ctrl-line, #e4d9c3);
   border-radius: 40rpx;
   padding: 0 28rpx;
 }
-.search-icon { font-size: 40rpx; color: #b5352a; margin-right: 14rpx; line-height: 1; }
-.search-input { flex: 1; font-size: 28rpx; color: #2b2622; }
-.search-ph { color: #b3a894; }
+.search-icon { font-size: 40rpx; color: var(--scq-ctrl-accent, #b5352a); margin-right: 14rpx; line-height: 1; }
+.search-input { flex: 1; font-size: 28rpx; color: var(--scq-ctrl-ink, #2b2622); }
+.search-ph { color: var(--scq-ctrl-sub, #b3a894); }
 .clear-btn {
   width: 44rpx; height: 44rpx; display: flex; align-items: center; justify-content: center;
-  background-color: #eee7d8; border-radius: 50%; margin-left: 12rpx;
+  background-color: var(--scq-ctrl-chip, #eee7d8); border-radius: 50%; margin-left: 12rpx;
 }
-.clear-btn text { font-size: 24rpx; color: #8b8275; }
+.clear-btn text { font-size: 24rpx; color: var(--scq-ctrl-sub, #8b8275); }
 
 /* 状态区 */
 .status { padding: 16rpx 36rpx 8rpx; }
-.status text { font-size: 24rpx; color: #9a9184; }
-.status-count { color: #b5352a; }
+.status text { font-size: 24rpx; color: var(--scq-ctrl-sub, #9a9184); }
+.status-count { color: var(--scq-ctrl-accent, #b5352a); }
 
 /* 结果列表 */
 .results { padding: 8rpx 24rpx; }
 .res-item {
-  background-color: #fffdf7;
-  border: 1rpx solid #e8ddc9;
+  background-color: var(--scq-ctrl-bg, #fffdf7);
+  border: 1rpx solid var(--scq-ctrl-line, #e8ddc9);
   border-radius: 14rpx;
   padding: 24rpx 28rpx;
   margin-bottom: 18rpx;
 }
-.res-title { font-size: 34rpx; color: #2b2622; font-weight: bold; line-height: 1.4; }
-.res-meta { margin-top: 10rpx; font-size: 24rpx; color: #8b8275; line-height: 1.5; }
-.res-author { color: #6b6152; }
-.res-dynasty { color: #a89d8b; }
-.res-sep { color: #c9bfae; }
-.res-line { color: #6b6152; }
-.res-seg.hit { color: #b5352a; font-weight: bold; }
+.res-title { font-size: 34rpx; color: var(--scq-ctrl-ink, #2b2622); font-weight: bold; line-height: 1.4; }
+.res-meta { margin-top: 10rpx; font-size: 24rpx; color: var(--scq-ctrl-sub, #8b8275); line-height: 1.5; }
+.res-author { color: var(--scq-ctrl-sub, #6b6152); }
+.res-dynasty { color: var(--scq-ctrl-sub, #a89d8b); }
+.res-sep { color: var(--scq-ctrl-sub, #c9bfae); }
+.res-line { color: var(--scq-ctrl-sub, #6b6152); }
+.res-seg.hit { color: var(--scq-ctrl-accent, #b5352a); font-weight: bold; }
 
 .bottom-space { height: 160rpx; }
 </style>

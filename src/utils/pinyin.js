@@ -9,28 +9,86 @@ const HAN = /[\u3400-\u9fff\uf900-\ufaff]/u
 // 虚缺号（原文缺字占位）：不注音、不朗读、不挖空。〇（líng）是真字，不算。
 const MISS = /[\u25a0-\u25a2\u25ab\u25af\u25cb\u25ef\u25fb-\u25fd\u2395\u2610\u2b1a\u2b1c\ufffd]/u
 
-// 句末标点：遇到即断句，标点归入前面那一句（保留原样）
-const END_PUNCT = /[，。！？；：,.;!?:]/u
+// 分句标点（移植吟诗 render.js splitClauses）：
+// 遇到闭合标点在后面断开，标点跟着前一句；连续标点不拆开；左括号前断开。
+const CLOSE_PUNCT = /[，。！？；：、,.!?;:）」』》”’…—]/u
+const OPEN_PUNCT = /[（「『《“‘]/u
+const SPACE = /[\s\u3000]/u
 
 /**
- * 把诗库的「两句一行」拆成「一句一行」。
- * 诗库 lines 每元素可能是「上半句，下半句。」，按标点切分后一句一行、标点跟随。
+ * 把一条语义行按标点切成若干「分句」（不可再断的排版单元）。
+ * 例：「山一程，水一程，」→ ['山一程，', '水一程，']；「床前明月光，疑是地上霜。」→ 两个分句。
+ * @param {string} line
+ * @returns {string[]}
+ */
+export function splitClauses(line) {
+  const chars = Array.from(String(line || ''))
+  const out = []
+  let cur = []
+  const hasHan = () => cur.some((ch) => HAN.test(ch))
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i]
+    if (SPACE.test(ch)) {
+      if (cur.length) { out.push(cur.join('')); cur = [] }
+      continue
+    }
+    if (OPEN_PUNCT.test(ch) && cur.length && hasHan()) {
+      out.push(cur.join(''))
+      cur = []
+    }
+    cur.push(ch)
+    const next = chars[i + 1]
+    if (CLOSE_PUNCT.test(ch) && !(next && CLOSE_PUNCT.test(next))) {
+      out.push(cur.join(''))
+      cur = []
+    }
+  }
+  if (cur.length) out.push(cur.join(''))
+  return out
+}
+
+/**
+ * 按注音格子切分句，返回每条分句的 [start, end) 下标区间（含标点）。
+ * 用于读页按「语义行 → 分句 → 字」三层渲染。
+ * @param {Array<{char:string,isHan:boolean}>} cells
+ * @returns {number[][]}
+ */
+export function clauseRanges(cells) {
+  const out = []
+  let start = -1
+  for (let i = 0; i < (cells || []).length; i++) {
+    const c = cells[i]
+    const ch = c.char || ''
+    if (SPACE.test(ch)) {
+      if (start >= 0) { out.push([start, i]); start = -1 }
+      continue
+    }
+    if (OPEN_PUNCT.test(ch) && start >= 0 && cells.slice(start, i).some((x) => x.isHan)) {
+      out.push([start, i])
+      start = i
+    }
+    if (start < 0) start = i
+    const next = cells[i + 1]
+    if (CLOSE_PUNCT.test(ch) && !(next && CLOSE_PUNCT.test(next.char || ''))) {
+      out.push([start, i + 1])
+      start = -1
+    }
+  }
+  if (start >= 0) out.push([start, cells.length])
+  return out
+}
+
+/**
+ * 兼容旧接口：把多行整体按标点拆成一句一条（声音文本/判平仄用，不用于排版）。
  * @param {string[]} lines
  * @returns {string[]}
  */
 export function splitLines(lines) {
   const out = []
   for (const line of lines || []) {
-    const chars = Array.from(String(line))
-    let cur = ''
-    for (const ch of chars) {
-      cur += ch
-      if (END_PUNCT.test(ch)) {
-        if (cur.trim()) out.push(cur)
-        cur = ''
-      }
+    for (const cl of splitClauses(line)) {
+      if (cl.trim()) out.push(cl)
     }
-    if (cur.trim()) out.push(cur)
   }
   return out.length ? out : (lines ? lines.slice() : [])
 }
