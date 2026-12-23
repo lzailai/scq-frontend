@@ -1,21 +1,21 @@
 <template>
-  <view class="page" :style="themeVars">
+  <view class="rd-page" :style="themeVars">
     <!-- 工具栏：模式 / 排版 / 拼音 -->
     <view class="toolbar">
-      <view class="seg">
+      <view class="rd-seg">
         <view
           v-for="m in modes"
           :key="m.key"
-          class="seg-item"
+          class="rd-seg-item"
           :class="{ on: viewMode === m.key }"
           @tap="switchMode(m.key)"
         ><text>{{ m.label }}</text></view>
       </view>
-      <view class="seg">
+      <view class="rd-seg">
         <view
           v-for="l in layouts"
           :key="l.key"
-          class="seg-item"
+          class="rd-seg-item"
           :class="{ on: layout === l.key }"
           @tap="switchLayout(l.key)"
         ><text>{{ l.label }}</text></view>
@@ -34,24 +34,24 @@
 
     <!-- 默写难度：简单 / 普通 / 全默，换一批，已填计数 -->
     <view v-if="viewMode === 'dictate'" class="dictate-bar">
-      <view class="seg dictate-seg">
-        <view class="seg-item" :class="{ on: dictateLevel === 'easy' }" @tap="setDictateLevel('easy')"><text>简单</text></view>
-        <view class="seg-item" :class="{ on: dictateLevel === 'normal' }" @tap="setDictateLevel('normal')"><text>普通</text></view>
-        <view class="seg-item" :class="{ on: dictateLevel === 'all' }" @tap="setDictateLevel('all')"><text>全默</text></view>
+      <view class="rd-seg dictate-seg">
+        <view class="rd-seg-item" :class="{ on: dictateLevel === 'easy' }" @tap="setDictateLevel('easy')"><text>简单</text></view>
+        <view class="rd-seg-item" :class="{ on: dictateLevel === 'normal' }" @tap="setDictateLevel('normal')"><text>普通</text></view>
+        <view class="rd-seg-item" :class="{ on: dictateLevel === 'all' }" @tap="setDictateLevel('all')"><text>全默</text></view>
       </view>
       <view class="reshuffle" @tap="reshuffleDictate"><text>换一批</text></view>
       <text class="dictate-stat">{{ dictPhase === 'graded' ? '已批改' : '已填 ' + filledCount + ' / ' + blanks.length }}</text>
     </view>
 
     <!-- 诗卡 -->
-    <view class="poem-card" :class="'layout-' + layout" :style="cardStyle">
-      <view v-if="settings.paper === 'custom' && settings.paperImage" class="paper-photo" :style="{ backgroundImage: 'url(' + settings.paperImage + ')' }"></view>
+    <view class="rd-poem-card" :class="'layout-' + layout" :style="cardStyle">
+      <view v-if="settings.paper === 'custom' && settings.paperImage" class="rd-paper-photo" :style="{ backgroundImage: 'url(' + settings.paperImage + ')' }"></view>
       <!-- 横排 / 田字格 -->
       <block v-if="layout !== 'v'">
         <view class="title-wrap">
           <text v-if="showPinyin" class="title-py">{{ titlePy }}</text>
-          <text class="poem-title" :style="{ fontSize: titleFont + 'rpx' }">{{ display(poem.t) }}</text>
-          <text class="poem-author">〔{{ poem.d }}〕{{ display(poem.a) }}</text>
+          <text class="rd-poem-title" :style="{ fontSize: titleFont + 'rpx' }">{{ display(poem.t) }}</text>
+          <text class="rd-poem-author">〔{{ poem.d }}〕{{ display(poem.a) }}</text>
         </view>
         <view class="lines" :style="{ fontSize: scaledFont + 'rpx' }">
           <view
@@ -126,7 +126,7 @@
           </view>
         </view>
       </block>
-      <view class="seal"><text>{{ display(poem.type || '诗') }}</text></view>
+      <view class="rd-seal"><text>{{ display(poem.type || '诗') }}</text></view>
     </view>
     <view v-if="pzEnabled" class="pz-legend"><text>平 平声 · 仄 仄声 · 入 入声（按仄） 参考</text></view>
 
@@ -145,8 +145,8 @@
     <!-- 四个操作 -->
     <view class="ops">
       <view class="op" @tap="toggleFav">
-        <text class="op-ico">{{ faved ? '★' : '☆' }}</text>
-        <text class="op-label">{{ faved ? '已收藏' : '收藏' }}</text>
+        <text class="op-ico" :class="{ faved }">{{ faved ? '★' : '☆' }}</text>
+        <text class="op-label" :class="{ faved }">{{ faved ? '已收藏' : '收藏' }}</text>
       </view>
       <view class="op" @tap="toggleRecite">
         <text class="op-ico">{{ recited ? '✓' : '☐' }}</text>
@@ -239,7 +239,7 @@
       <view class="pager-btn" @tap="next"><text>下一首 ›</text></view>
     </view>
 
-    <view class="bottom-space"></view>
+    <view class="rd-bottom-space"></view>
 
     <!-- 分享卡预览弹层（H5） -->
     <view v-if="showShare" class="share-mask" @tap="showShare = false">
@@ -990,7 +990,7 @@ export default {
 </script>
 
 <style>
-.page {
+.rd-page {
   min-height: 100vh;
   background-color: #f6f2e9;
   padding: 20rpx 28rpx 0;
@@ -1004,37 +1004,49 @@ export default {
   gap: 12rpx;
   margin-bottom: 24rpx;
 }
-.seg {
+/* 工具栏样式统一加 .toolbar 前缀，避免被其他页面全局同名 .rd-seg/.rd-seg-item 覆盖（uni-app H5 样式全局注入） */
+.toolbar > .rd-seg,
+.toolbar > .pinyin-toggle {
+  flex-shrink: 0;
+}
+.rd-seg {
   display: flex;
   flex-direction: row;
   background-color: #efe9dc;
   border-radius: 36rpx;
   padding: 5rpx;
 }
-.seg-item {
+.toolbar .rd-seg {
+  flex-shrink: 0;
+}
+.toolbar .rd-seg-item {
   padding: 10rpx 22rpx;
   border-radius: 32rpx;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
-.seg-item text { font-size: 26rpx; color: #7a7268; }
-.seg-item.on { background-color: #3a3531; }
-.seg-item.on text { color: #fff; font-weight: bold; }
-.pinyin-toggle {
+.toolbar .rd-seg-item text { font-size: 26rpx; color: #7a7268; white-space: nowrap; }
+.toolbar .rd-seg-item.on { background-color: #3a3531; }
+.toolbar .rd-seg-item.on text { color: #fff; font-weight: bold; }
+.toolbar .pinyin-toggle {
   padding: 12rpx 26rpx;
   border-radius: 32rpx;
   border: 1rpx solid #e2d9c8;
   background-color: #fffdf7;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
-.pinyin-toggle text { font-size: 26rpx; color: #7a7268; }
-.pinyin-toggle.on { background-color: #f6e2de; border-color: #e8b6ae; }
-.pinyin-toggle.on text { color: #b5352a; font-weight: bold; }
+.toolbar .pinyin-toggle text { font-size: 26rpx; color: #7a7268; }
+.toolbar .pinyin-toggle.on { background-color: #f6e2de; border-color: #e8b6ae; }
+.toolbar .pinyin-toggle.on text { color: #b5352a; font-weight: bold; }
 .recite-subs { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 12rpx; margin-bottom: 20rpx; }
 .recite-sub { padding: 10rpx 26rpx; border-radius: 32rpx; border: 1rpx solid #e2d9c8; background-color: #fffdf7; }
 .recite-sub text { font-size: 24rpx; color: #7a7268; }
 .recite-sub.on { background-color: #f6e2de; border-color: #e8b6ae; }
 .recite-sub.on text { color: #b5352a; font-weight: bold; }
 .dictate-bar { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 12rpx; margin-bottom: 20rpx; }
-.dictate-seg .seg-item { padding: 10rpx 24rpx; }
-.dictate-seg .seg-item text { font-size: 24rpx; }
+.dictate-seg .rd-seg-item { padding: 10rpx 24rpx; border-radius: 32rpx; flex-shrink: 0; white-space: nowrap; }
+.dictate-seg .rd-seg-item text { font-size: 24rpx; color: #7a7268; white-space: nowrap; }
 .reshuffle { padding: 10rpx 26rpx; border-radius: 32rpx; border: 1rpx solid #e2d9c8; background-color: #fffdf7; }
 .reshuffle text { font-size: 24rpx; color: #7a7268; }
 .dictate-stat { font-size: 24rpx; color: #9a9184; }
@@ -1094,7 +1106,7 @@ export default {
 .dictate-again { margin-top: 24rpx; padding: 16rpx 0; border: 1rpx solid #d9cdb8; border-radius: 36rpx; text-align: center; }
 .dictate-again text { font-size: 28rpx; color: #6b6259; }
 
-.poem-card {
+.rd-poem-card {
   position: relative;
   background-color: #fffdf7;
   border: 1rpx solid #e8ddc9;
@@ -1107,8 +1119,8 @@ export default {
 }
 .title-wrap { display: flex; flex-direction: column; align-items: center; }
 .title-py { font-size: 24rpx; color: #8b8275; letter-spacing: 2rpx; }
-.poem-title { font-size: 46rpx; font-weight: bold; color: #2b2622; letter-spacing: 4rpx; margin-top: 6rpx; }
-.poem-author { font-size: 26rpx; color: #9a9184; margin-top: 10rpx; }
+.rd-poem-title { font-size: 46rpx; font-weight: bold; color: #2b2622; letter-spacing: 4rpx; margin-top: 6rpx; }
+.rd-poem-author { font-size: 26rpx; color: #9a9184; margin-top: 10rpx; }
 .lines { margin-top: 36rpx; width: 100%; }
 /* 语义行容器：横排按宽度自动折行（只在分句边界折），分句内部不换行 */
 .line-group {
@@ -1127,11 +1139,11 @@ export default {
   flex: none;
 }
 /* 田字格：自动折行时每个分句独占一行格子；按数据一行时一个语义行一排格子 */
-.poem-card.layout-g .line-group {
+.rd-poem-card.layout-g .line-group {
   flex-direction: column;
   align-items: center;
 }
-.poem-card.layout-g .line-group.nowrap {
+.rd-poem-card.layout-g .line-group.nowrap {
   flex-direction: row;
   flex-wrap: nowrap;
   justify-content: center;
@@ -1221,9 +1233,9 @@ export default {
 .font-40 .hz { font-size: 40rpx; }
 .char.blank .hz { color: #b5352a; }
 /* 横排默写空格：红色虚线横线占位（对齐原项目样式） */
-.poem-card.layout-h .char.blank .hz { color: transparent; border-bottom: 2rpx dashed #c0483b; }
+.rd-poem-card.layout-h .char.blank .hz { color: transparent; border-bottom: 2rpx dashed #c0483b; }
 /* 当前作答空：粉色实心块高亮（对齐原项目） */
-.poem-card.layout-h .char.cur .hz {
+.rd-poem-card.layout-h .char.cur .hz {
   color: transparent;
   border-bottom: none;
   background-color: #e8c9c2;
@@ -1231,9 +1243,9 @@ export default {
 }
 /* 批改：填对=绿字绿框；填错=红字删除线+红底框 */
 .char.right .hz { color: #3f6e2c; }
-.poem-card.layout-h .char.right .hz { color: #3f6e2c; border-bottom: 2rpx solid #5f8a4a; }
+.rd-poem-card.layout-h .char.right .hz { color: #3f6e2c; border-bottom: 2rpx solid #5f8a4a; }
 .char.wrong .hz { color: #b5352a; text-decoration: line-through; }
-.poem-card.layout-h .char.wrong .hz { color: #b5352a; border-bottom: 2rpx solid #b5352a; }
+.rd-poem-card.layout-h .char.wrong .hz { color: #b5352a; border-bottom: 2rpx solid #b5352a; }
 /* 填错时上方浮现的正确答案小字 */
 .correct-hint { position: absolute; top: -26rpx; left: 0; right: 0; text-align: center; font-size: 20rpx; color: #3f6e2c; line-height: 1; white-space: nowrap; }
 .char.hide .hz { color: #c9bca4; }
@@ -1266,7 +1278,7 @@ export default {
 .vchar.hide .vhz { color: #c9bca4; }
 .vtitle-hz { font-size: 34rpx; font-weight: bold; color: #2b2622; line-height: 1; }
 .vauthor { font-size: 22rpx; color: #9a9184; writing-mode: vertical-rl; margin-top: 16rpx; }
-.seal {
+.rd-seal {
   position: absolute;
   right: 24rpx;
   bottom: 20rpx;
@@ -1278,13 +1290,14 @@ export default {
   align-items: center;
   justify-content: center;
 }
-.seal text { color: #fbf3ec; font-size: 32rpx; font-weight: bold; }
+.rd-seal text { color: #fbf3ec; font-size: 32rpx; font-weight: bold; }
 
 .ops { display: flex; flex-direction: row; margin-top: 28rpx; }
 .op { flex: 1; display: flex; flex-direction: column; align-items: center; }
 .op-ico { font-size: 40rpx; color: var(--scq-sub, #8b8275); line-height: 1; }
 .op-label { font-size: 24rpx; color: var(--scq-ctrl-sub, #6b6259); margin-top: 10rpx; }
 .op-ico.speaking, .op-label.speaking { color: #b5352a; }
+.op-ico.faved, .op-label.faved { color: var(--scq-ctrl-accent, #b5352a); }
 
 .speed-bar { display: flex; flex-direction: row; align-items: center; margin: 12rpx 0 0; padding: 12rpx 16rpx; border: 1rpx solid var(--scq-line, #e8ddc9); border-radius: 48rpx; background: var(--scq-bg, #fffdf7); }
 .speed-label { font-size: 26rpx; color: var(--scq-sub, #8b8275); padding: 0 22rpx 0 8rpx; flex-shrink: 0; }
@@ -1320,7 +1333,7 @@ export default {
   justify-content: center;
 }
 .pager-btn text { font-size: 28rpx; color: #6b6259; }
-.bottom-space { height: 60rpx; }
+.rd-bottom-space { height: 60rpx; }
 
 .share-mask {
   position: fixed;
@@ -1347,22 +1360,22 @@ export default {
 .off-canvas { position: absolute; left: -9999rpx; top: -9999rpx; width: 375px; height: 560px; }
 
 /* 纸面主题：由设置页下发的 CSS 变量统一控制（夜读为深色），保留原色作兜底 */
-.paper-photo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-size: cover; background-position: center; opacity: .16; z-index: 0; }
-.poem-card > text, .poem-card > view:not(.paper-photo) { position: relative; z-index: 1; }
+.rd-paper-photo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-size: cover; background-position: center; opacity: .16; z-index: 0; }
+.rd-poem-card > text, .rd-poem-card > view:not(.rd-paper-photo) { position: relative; z-index: 1; }
 /* 印章必须是 absolute 定位右下角：选择器需带 view 类型，与上一行优先级相同并靠后覆盖，否则会被改成 relative 掉到左下 */
-.poem-card > view.seal { position: absolute; right: 24rpx; bottom: 20rpx; z-index: 2; }
-.poem-card { background-color: var(--scq-bg, #fffdf7); border-color: var(--scq-line, #e8ddc9); }
-.poem-title, .hz, .vhz, .vtitle-hz { color: var(--scq-ink, #2b2622); }
-.poem-author, .title-py, .py, .vpy, .dictate-stat { color: var(--scq-sub, #8b8275); }
-.seg, .pinyin-toggle, .recite-sub, .reshuffle, .pager-btn, .dictate-pad, .grade-card {
+.rd-poem-card > view.rd-seal { position: absolute; right: 24rpx; bottom: 20rpx; z-index: 2; }
+.rd-poem-card { background-color: var(--scq-bg, #fffdf7); border-color: var(--scq-line, #e8ddc9); }
+.rd-poem-title, .hz, .vhz, .vtitle-hz { color: var(--scq-ink, #2b2622); }
+.rd-poem-author, .title-py, .py, .vpy, .dictate-stat { color: var(--scq-sub, #8b8275); }
+.toolbar .rd-seg, .toolbar .pinyin-toggle, .recite-sub, .reshuffle, .pager-btn, .dictate-pad, .grade-card {
   background-color: var(--scq-bg, #fffdf7);
   border-color: var(--scq-line, #e8ddc9);
 }
-.seg-item text, .pinyin-toggle text, .recite-sub text, .reshuffle text, .pager-btn text, .dictate-tip, .sec-text, .ci-desc { color: var(--scq-ink, #2b2622); }
-.seg-item.on { background-color: var(--scq-ink, #3a3531); }
-.seg-item.on text { color: var(--scq-bg, #fff); }
-.pinyin-toggle.on, .recite-sub.on { background-color: #f6e2de; }
-.pinyin-toggle.on text, .recite-sub.on text { color: #b5352a; }
+.toolbar .rd-seg-item text, .toolbar .pinyin-toggle text, .dictate-seg .rd-seg-item text, .recite-sub text, .reshuffle text, .pager-btn text, .dictate-tip, .sec-text, .ci-desc { color: var(--scq-ink, #2b2622); }
+.toolbar .rd-seg-item.on, .dictate-seg .rd-seg-item.on { background-color: var(--scq-ink, #3a3531); }
+.toolbar .rd-seg-item.on text, .dictate-seg .rd-seg-item.on text { color: var(--scq-bg, #fff); }
+.toolbar .pinyin-toggle.on, .recite-sub.on { background-color: #f6e2de; }
+.toolbar .pinyin-toggle.on text, .recite-sub.on text { color: #b5352a; }
 .sec { border-color: var(--scq-line, #e8ddc9); }
 .sec-title, .ci-word, .sub-title { color: var(--scq-ink, #2b2622); }
 /* 字号 / 拼音 / 行距档位：由行内样式下发，这里让汉字继承行字号 */

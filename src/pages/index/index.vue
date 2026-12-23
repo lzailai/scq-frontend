@@ -1,9 +1,9 @@
 <template>
-  <view class="page" :style="themeVars">
+  <view class="idx-page" :style="themeVars">
     <!-- 品牌顶栏 -->
     <view class="topbar">
       <view class="brand-wrap">
-        <view class="seal"><text class="seal-text">{{ display(poem.type) }}</text></view>
+        <view class="idx-seal"><text class="idx-seal-text">{{ display(poem.type) }}</text></view>
         <view class="brand-text">
           <text class="brand-name">诗词曲</text>
           <text class="brand-sub">爱上诗词曲，一个辅助学习语文的小程序。</text>
@@ -18,10 +18,10 @@
     </view>
 
     <!-- 诗词卡片 -->
-    <view class="poem-card" :style="cardStyle">
-      <view v-if="settings.paper === 'custom' && settings.paperImage" class="paper-photo" :style="{ backgroundImage: 'url(' + settings.paperImage + ')' }"></view>
-      <text class="poem-title">{{ display(poem.title) }}</text>
-      <text class="poem-author">〔{{ poem.dynasty }}〕{{ display(poem.author) }}</text>
+    <view class="idx-poem-card" :style="cardStyle">
+      <view v-if="settings.paper === 'custom' && settings.paperImage" class="idx-paper-photo" :style="{ backgroundImage: 'url(' + settings.paperImage + ')' }"></view>
+      <text class="idx-poem-title">{{ display(poem.title) }}</text>
+      <text class="idx-poem-author">〔{{ poem.dynasty }}〕{{ display(poem.author) }}</text>
       <view class="poem-lines" :style="{ fontSize: poemFontSize + 'rpx' }">
         <view v-for="(line, i) in poem.lines" :key="i" class="poem-line" :class="{ nowrap: isElementMode }">
           <view v-for="(cl, j) in line" :key="j" class="line-clause"><text class="line-text">{{ display(cl) }}</text></view>
@@ -78,7 +78,7 @@
       </view>
     </view>
 
-    <view class="bottom-space"></view>
+    <view class="idx-bottom-space"></view>
     <TabBar :current="0" />
   </view>
 </template>
@@ -88,6 +88,7 @@ import poems from '../../data/poems.json'
 import { splitClauses } from '../../utils/pinyin.js'
 import { settings, fontFamily, paperTheme, uiTheme, uiCtrlVars, FONT_SCALE, applyNavBar } from '../../utils/settings.js'
 import { display } from '../../utils/zh.js'
+import { favoriteCount } from '../../utils/records.js'
 import TabBar from '../../components/TabBar.vue'
 
 const BASE_DATE = new Date(2026, 0, 1)
@@ -255,13 +256,15 @@ export default {
         const s = uni.getStorageSync(STAT_KEY)
         if (s) this.stats = Object.assign(this.stats, s)
       } catch (e) { /* ignore */ }
+      // 目前仅收藏联动真实数据；已背会、连续打卡待功能启用后接入
+      this.stats.favorites = favoriteCount()
     },
   },
 }
 </script>
 
 <style>
-.page {
+.idx-page {
   min-height: 100vh;
   background-color: #f6f2e9;
   padding: 0 32rpx;
@@ -275,7 +278,7 @@ export default {
   margin-bottom: 28rpx;
 }
 .brand-wrap { display: flex; flex-direction: row; align-items: center; }
-.seal {
+.idx-seal {
   width: 76rpx;
   height: 76rpx;
   background-color: #b5352a;
@@ -285,7 +288,7 @@ export default {
   justify-content: center;
   box-shadow: inset 0 0 0 4rpx #b5352a, inset 0 0 0 6rpx #fbf3ec;
 }
-.seal-text { font-size: 44rpx; color: #fbf3ec; font-weight: bold; line-height: 1; }
+.idx-seal-text { font-size: 44rpx; color: #fbf3ec; font-weight: bold; line-height: 1; }
 .brand-text { display: flex; flex-direction: column; margin-left: 16rpx; min-width: 0; }
 .brand-name { font-size: 36rpx; font-weight: bold; color: var(--scq-ink, #2b2622); letter-spacing: 2rpx; }
 .brand-sub { font-size: 18rpx; color: var(--scq-sub, #9a9184); margin-top: 6rpx; white-space: nowrap; }
@@ -298,7 +301,7 @@ export default {
 }
 .date-text { font-size: 26rpx; color: #8b8275; }
 .column-tag { font-size: 28rpx; color: var(--scq-ctrl-accent, #b5352a); font-weight: bold; }
-.poem-card {
+.idx-poem-card {
   background-color: #fffdf7;
   border: 1rpx solid #e8ddc9;
   border-radius: 20rpx;
@@ -308,8 +311,8 @@ export default {
   align-items: center;
   box-shadow: 0 8rpx 30rpx rgba(120, 90, 50, 0.06);
 }
-.poem-title { font-size: 48rpx; font-weight: bold; color: #2b2622; letter-spacing: 4rpx; margin-top: 8rpx; }
-.poem-author { font-size: 26rpx; color: #9a9184; margin-top: 16rpx; }
+.idx-poem-title { font-size: 48rpx; font-weight: bold; color: #2b2622; letter-spacing: 4rpx; margin-top: 8rpx; }
+.idx-poem-author { font-size: 26rpx; color: #9a9184; margin-top: 16rpx; }
 .poem-lines { margin-top: 40rpx; width: 100%; }
 .poem-line { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; margin-bottom: 18rpx; }
 .poem-line.nowrap { flex-wrap: nowrap; }
@@ -371,15 +374,15 @@ export default {
 }
 .entry-title { font-size: 32rpx; font-weight: bold; color: var(--scq-ctrl-accent, #b5352a); }
 .entry-desc { font-size: 22rpx; color: #8b8275; margin-top: 14rpx; line-height: 1.5; }
-.bottom-space { height: 160rpx; }
+.idx-bottom-space { height: 160rpx; }
 
 /* 纸面主题：设置页下发的 CSS 变量 */
-.page { background-color: var(--scq-page, #f6f2e9); }
-.paper-photo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-size: cover; background-position: center; opacity: .16; z-index: 0; }
-.poem-card { position: relative; overflow: hidden; background-color: var(--scq-bg, #fffdf7); border-color: var(--scq-line, #e8ddc9); }
-.poem-card > text, .poem-card > view:not(.paper-photo) { position: relative; z-index: 1; }
-.poem-title, .line-text { color: var(--scq-ink, #2b2622); }
-.poem-author, .date-text { color: var(--scq-sub, #8b8275); }
+.idx-page { background-color: var(--scq-page, #f6f2e9); }
+.idx-paper-photo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-size: cover; background-position: center; opacity: .16; z-index: 0; }
+.idx-poem-card { position: relative; overflow: hidden; background-color: var(--scq-bg, #fffdf7); border-color: var(--scq-line, #e8ddc9); }
+.idx-poem-card > text, .idx-poem-card > view:not(.idx-paper-photo) { position: relative; z-index: 1; }
+.idx-poem-title, .line-text { color: var(--scq-ink, #2b2622); }
+.idx-poem-author, .date-text { color: var(--scq-sub, #8b8275); }
 .stage-tab { background-color: var(--scq-ctrl-bg, #fffdf7); }
 .stage-tab text { color: var(--scq-ctrl-sub, #7a7268); }
 .stage-tab.on { background-color: var(--scq-ctrl-active, #3a3531); }

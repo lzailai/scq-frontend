@@ -12,7 +12,7 @@
   - `src/data/readings.json`：读音修正表（40 条课本通行读音 + 10 条吟诵旧读）
   - `src/data/notes.json`：注释与赏析 178 条（释义 / 情感 / 背景 / 词语注释）
   - `src/data/poets.json`：诗人简介 96 位
-- 存储：`uni.setStorageSync` 本地持久化（收藏 `scq_fav`、背会 `scq_recite`）
+- 存储：`uni.setStorageSync` 本地持久化（收藏 `scq_fav`、背会 `scq_recite`、打卡 `scq_checkin`、统计 `scq_stats`；统一读写见 `src/utils/records.js`）
 
 ## 目录说明
 
@@ -24,7 +24,7 @@ scq-frontend/
 │   │   ├── read/read.vue          # 读诗详情页：拼音开关、横排/竖排/田字格、折叠区、朗读、收藏、背会、背诵/默写、分享、上下首
 │   │   ├── search/search.vue      # 搜索页：实时搜索、命中高亮（含作者）、结果去重、点结果进读页
 │   │   ├── list/list.vue          # 诗单页（当前占位，待接入收藏 / 诗单）
-│   │   └── mine/mine.vue          # 我的页（当前占位）
+│   │   └── mine/mine.vue          # 我的页：打卡日历（页面占位）、收藏/背会分段列表、清空我的记录
 │   ├── components/
 │   │   ├── TabBar.vue             # 自绘底部导航：今日 / 诗单 / 搜索 / 我的 / 设置（CSS 图标，无图片依赖）
 │   │   └── MindMap.vue            # 读页诗词导图：中心主题 + 彩色分支/叶子簇的放射思维导图
@@ -32,6 +32,7 @@ scq-frontend/
 │   │   ├── pinyin.js              # 注音引擎：基础读音 → 上下文修正（课本/吟诵）、splitClauses/clauseRanges 按标点切分句
 │   │   ├── search.js              # 搜索引擎：诗名/作者/诗句打分排序 + 繁简归一 + 按「诗名|作者」去重
 │   │   ├── mindmap.js             # mermaid mindmap 解析 + 数据标准化 + 导图布局与配色（纯函数）
+│   │   ├── records.js             # 学习记录：收藏读写、清空记录（打卡/背会/统计键预留）
 │   │   └── settings.js / zh.js / fonts.js / pingze.js / speech.js  # 设置、简繁、字体、平仄、朗读
 │   ├── data/
 │   │   ├── poems.json             # 诗库 430 首：t 诗名 / a 作者 / d 朝代 / lines 诗句 / tb 课本标记 / stage 学段 / grade 年级 / type 诗|词|曲
@@ -134,9 +135,10 @@ python3 -m http.server 8080 --bind 127.0.0.1
 - 品牌顶栏（印章 logo + 诗词曲 + 副标题 + 胶囊）、日期与栏目、诗词卡片（年级徽章 + 诗名 + 朝代作者 + 纯汉字诗句）、读这首 / 换一首、学段筛选（全部/小学/初中/高中）、学习统计三卡、诗人足迹 / 飞花令 / 一路闯关入口（每行两个，一路闯关另起一行）、底部 5 Tab。
 - **拼音**：截图确认首页诗句为纯汉字，拼音暂不在首页逐字显示；读音修正表已就绪（`src/data/readings.json`），供后续「读这首」或拼音模式接入。
 - **学段数据**： poem 新增 `stage`（小学/other）与 `grade`（年级）字段；今日一诗「全部」池取课本诗（`tb=1`），保证短诗 + 年级徽章。
-- **底部导航**：自定义 `src/components/TabBar.vue`（CSS 图标，无图片依赖）；搜索页已实现，诗单 / 我的仍为占位页。
+- **底部导航**：自定义 `src/components/TabBar.vue`（CSS 图标，无图片依赖）；搜索页、我的页已实现，诗单仍为占位页。
+- **我的页**：打卡日历（仅页面展示，暂不记录）、「收藏 / 背会了」分段（收藏读取 `scq_fav` 真实数据、点进读页；背会了暂占位）、「清空我的记录」二次确认清空学习记录（保留设置偏好）。
 - **读这首**：跳转到读诗详情页（朗读功能见下方「朗读」章节）。
-- **学习统计**：读取本地存储 `scq_stats`（当前为占位 0，后续接入收藏/背诵写入）。
+- **学习统计**：「收藏」读取本地存储 `scq_fav` 真实数量；「已背会」「连续打卡」暂为占位 0，待对应功能启用后接入。
 
 ## 朗读（H5 可用，小程序暂不可用）
 
@@ -147,6 +149,12 @@ python3 -m http.server 8080 --bind 127.0.0.1
   - `src/utils/speech.js` 的小程序分支仍保留插件调用代码，但 `src/manifest.json` 未声明 `plugins.WechatSI`（声明后会因未授权导致模拟器启动报 `permission denied, user can not visit app`）；当前点击「朗读」只提示「请在小程序后台添加『同声传译』插件」，不影响其他功能。
   - 后续若需在小程序端朗读并支持男声/女声切换与语速调节，推荐方向为：开发期用 `edge-tts` 按音色预生成音频，运行时用 `InnerAudioContext` 播放并以 `playbackRate`（0.5–2.0）实时调速、本地缓存按需下载；或改走云开发 + 云 TTS。待方案确定后再实现。
 
+
+## 样式隔离约定
+
+- uni-app H5 会把所有页面的 `<style>` 全局注入，且按路由加载顺序覆盖；微信小程序 WXSS 不支持属性选择器（不能用 `<style scoped>`）。
+- 因此各页面通用类名统一加页面前缀：`idx-`（首页）、`rd-`（读页）、`mine-`（我的）、`list-`（诗单）、`search-`（搜索）；设置页沿用原类名，不与其他页面重名。
+- 新增样式后执行 `npm run check:css` 检查跨页面类名冲突。
 
 ## 合规说明
 

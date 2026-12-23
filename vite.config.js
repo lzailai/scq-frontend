@@ -5,4 +5,8 @@ export default defineConfig({
   plugins: [
     uni(),
   ],
+  server: {
+    port: 8080,
+    strictPort: true,
+  },
 })

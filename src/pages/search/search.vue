@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :style="uiVars">
+  <view class="search-page" :style="uiVars">
     <!-- 搜索框 -->
     <view class="search-bar">
       <view class="search-box">
@@ -14,7 +14,7 @@
           @input="onInput"
           @confirm="doSearch"
         />
-        <view v-if="keyword" class="clear-btn" @tap="clear"><text>✕</text></view>
+        <view v-if="keyword" class="search-clear-btn" @tap="clear"><text>✕</text></view>
       </view>
     </view>
 
@@ -64,7 +64,7 @@
       </view>
     </view>
 
-    <view class="bottom-space"></view>
+    <view class="search-bottom-space"></view>
     <TabBar :current="2" />
   </view>
 </template>
@@ -130,7 +130,7 @@ export default {
 </script>
 
 <style>
-.page { min-height: 100vh; background-color: #f7f3e8; box-sizing: border-box; }
+.search-page { min-height: 100vh; background-color: #f7f3e8; box-sizing: border-box; }
 
 /* 搜索框 */
 .search-bar { padding: 24rpx 32rpx 12rpx; }
@@ -147,11 +147,11 @@ export default {
 .search-icon { font-size: 40rpx; color: var(--scq-ctrl-accent, #b5352a); margin-right: 14rpx; line-height: 1; }
 .search-input { flex: 1; font-size: 28rpx; color: var(--scq-ctrl-ink, #2b2622); }
 .search-ph { color: var(--scq-ctrl-sub, #b3a894); }
-.clear-btn {
+.search-clear-btn {
   width: 44rpx; height: 44rpx; display: flex; align-items: center; justify-content: center;
   background-color: var(--scq-ctrl-chip, #eee7d8); border-radius: 50%; margin-left: 12rpx;
 }
-.clear-btn text { font-size: 24rpx; color: var(--scq-ctrl-sub, #8b8275); }
+.search-clear-btn text { font-size: 24rpx; color: var(--scq-ctrl-sub, #8b8275); }
 
 /* 状态区 */
 .status { padding: 16rpx 36rpx 8rpx; }
@@ -175,5 +175,5 @@ export default {
 .res-line { color: var(--scq-ctrl-sub, #6b6152); }
 .res-seg.hit { color: var(--scq-ctrl-accent, #b5352a); font-weight: bold; }
 
-.bottom-space { height: 160rpx; }
+.search-bottom-space { height: 160rpx; }
 </style>
