@@ -524,8 +524,10 @@ export default {
         // 拼音是提示不是作答项：挖空位也保留完整拼音，低年级靠拼音回想汉字
         const py = c.py || ''
         if (!blank) return { ch: display(c.char), py, cls: '' }
-        if (blank.filled) return { ch: blank.filled, py, cls: blank === b ? 'hint-filled hint-cur' : 'hint-filled' }
-        return { ch: '　', py, cls: blank === b ? 'hint-cur' : 'hint-blank' }
+        // 已填重选的当前字：保留原字，红色字 + 红色虚线（与诗卡已填字一致，不用粉底）
+        if (blank.filled) return { ch: blank.filled, py, cls: blank === b ? 'hint-cur-filled' : 'hint-filled' }
+        // 未填的当前字：与其它空格一样是「空白 + 红色虚线」
+        return { ch: '　', py, cls: blank === b ? 'hint-cur-blank' : 'hint-blank' }
       })
     },
     note() {
@@ -716,8 +718,9 @@ export default {
       const b = this.blankAt(li, ci)
       return !!(b && !b.filled)
     },
-    // 当前正在作答的空：粉色高亮块（仅作答阶段）
+    // 当前正在作答的空：浅粉色高亮（仅作答阶段且已点开某个空时；刚进入默写未选字前所有空统一为空白 + 红色虚线）
     isCurBlank(li, ci) {
+      if (!this.dictPadOpen) return false
       const b = this.curBlankObj
       return !!(b && this.viewMode === 'dictate' && b.li === li && b.ci === ci)
     },
@@ -762,8 +765,8 @@ export default {
       if (this.viewMode === 'dictate') {
         const b = this.blankAt(li, ci)
         if (b) {
-          // 未填：横排用下划线占位，竖排/田字格用方框；已填：显示用户填的字（批改后着色）
-          return b.filled ? b.filled : (this.layout === 'h' ? '　' : '□')
+          // 未填：一律用空白占位（横排 / 竖排配红色虚线，田字格只留空田字格，不再放方框）；已填：显示用户填的字（批改后着色）
+          return b.filled ? b.filled : '　'
         }
       }
       if (this.isHidden(li, ci)) return c.isHan ? '○' : display(c.char)
@@ -1040,8 +1043,8 @@ export default {
 .dictate-hint.has-py .hint-col { padding: 0 10rpx; }
 .hint-py { display: block; height: 30rpx; line-height: 30rpx; font-size: 20rpx; color: var(--scq-ctrl-sub, #8b8275); white-space: nowrap; }
 .hint-char { display: inline-block; min-width: 1em; text-align: center; }
-.hint-char.hint-cur { background-color: #e8c9c2; border-radius: 4rpx; }
-.hint-char.hint-blank { border-bottom: 2rpx dashed #c0483b; }
+.hint-char.hint-blank, .hint-char.hint-cur-blank, .hint-char.hint-cur-filled { border-bottom: 2rpx dashed #c0483b; }
+.hint-char.hint-cur-filled { color: #b5352a; }
 .hint-char.hint-filled { color: #2b2622; }
 .dictate-opts { display: flex; flex-direction: row; justify-content: center; flex-wrap: wrap; gap: 20rpx; margin-top: 24rpx; }
 .dictate-opt {
@@ -1190,6 +1193,7 @@ export default {
   padding-left: 6rpx;
 }
 .char.grid.cur .hz { color: transparent; background-color: #e8c9c2; }
+.char.grid.blank .hz { color: transparent; }
 .char.grid.dict-fill .hz { color: #b5352a; }
 .char.grid.cur.dict-fill .hz { color: #b5352a; background-color: #f6e2de; }
 .char.grid.right .hz { color: #3f6e2c; }
@@ -1249,13 +1253,16 @@ export default {
 .vhz { font-size: 36rpx; color: #2b2622; line-height: 1; }
 .vpys { display: flex; flex-direction: column; align-items: center; margin-left: 4rpx; }
 .vpy { height: 54rpx; line-height: 54rpx; font-size: 18rpx; color: #8b8275; text-align: center; white-space: nowrap; }
-.vchar.blank .vhz { color: #b5352a; }
-.vchar.cur .vhz { color: transparent; background-color: #e8c9c2; border-radius: 4rpx; }
+/* 竖排默写空格：与横排一致，空白占位 + 红色虚线底边（不用红色方框） */
+.vchar.blank .vhz { color: transparent; border-bottom: 2rpx dashed #c0483b; }
+.vchar.cur .vhz { color: transparent; background-color: #e8c9c2; border-radius: 4rpx; border-bottom: none; }
 .vchar.dict-fill .vhz { color: #b5352a; }
 .vchar.cur.dict-fill .vhz { color: #b5352a; background-color: #f6e2de; }
 .vchar.right .vhz { color: #3f6e2c; }
 .vchar.wrong .vhz { color: #b5352a; text-decoration: line-through; }
-.vcorrect-hint { position: absolute; top: -24rpx; left: 0; right: 0; text-align: center; font-size: 20rpx; color: #3f6e2c; line-height: 1; white-space: nowrap; }
+/* 批改：竖排的正确答案小字放在错字侧边（从右到左→右侧，从左到右→左侧），不再压在上一字上 */
+.vcorrect-hint { position: absolute; top: 50%; left: 100%; transform: translateY(-50%); font-size: 20rpx; color: #3f6e2c; line-height: 1; white-space: nowrap; }
+.vwrap.ltr .vcorrect-hint { left: auto; right: 100%; }
 .vchar.hide .vhz { color: #c9bca4; }
 .vtitle-hz { font-size: 34rpx; font-weight: bold; color: #2b2622; line-height: 1; }
 .vauthor { font-size: 22rpx; color: #9a9184; writing-mode: vertical-rl; margin-top: 16rpx; }
@@ -1358,8 +1365,8 @@ export default {
 .toolbar .pinyin-toggle text, .recite-sub text, .reshuffle text, .pager-btn text, .dictate-tip, .sec-text, .ci-desc { color: var(--scq-ink, #2b2622); }
 /* 默写面板：提示行、已填字、当前高亮格与选项方块跟随界面主题，避免夜读深底上的深字看不清 */
 .dictate-hint, .hint-char.hint-filled { color: var(--scq-ctrl-ink, #2b2622); }
-.hint-char.hint-cur { background-color: var(--scq-ctrl-cur-bg, #e8c9c2); color: var(--scq-ctrl-cur-fg, #2b2622); }
-.hint-char.hint-blank { border-bottom-color: var(--scq-ctrl-accent, #c0483b); }
+.hint-char.hint-blank, .hint-char.hint-cur-blank, .hint-char.hint-cur-filled { border-bottom-color: var(--scq-ctrl-accent, #c0483b); }
+.hint-char.hint-cur-filled { color: var(--scq-ctrl-accent, #b5352a); }
 .dictate-opt { background-color: var(--scq-ctrl-sel-bg, #fffdf7); border-color: var(--scq-ctrl-line, #d9cdb8); }
 .dictate-opt text { color: var(--scq-ctrl-ink, #2b2622); }
 .toolbar .pinyin-toggle.on, .recite-sub.on { background-color: #f6e2de; }

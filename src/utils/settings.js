@@ -123,8 +123,6 @@ export function uiCtrlVars() {
     '--scq-ctrl-accent': dark ? '#e5665a' : '#b5352a',  // 强调红
     '--scq-ctrl-chip': dark ? '#333a3d' : '#eee7d8',    // 小圆底（清除按钮）
     '--scq-ctrl-off': dark ? '#4a5256' : '#d9d3c8',     // 开关关闭轨道
-    '--scq-ctrl-cur-bg': dark ? '#6b463f' : '#e8c9c2',  // 默写当前空格高亮底
-    '--scq-ctrl-cur-fg': dark ? '#fbf3e6' : '#2b2622',  // 默写当前空格高亮字
   }
 }
 
