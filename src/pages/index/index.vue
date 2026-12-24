@@ -62,6 +62,12 @@
       </view>
     </view>
 
+    <!-- 今日复习提醒 -->
+    <view v-if="dueCount > 0" class="due-bar" @tap="goReview">
+      <text class="due-text">今天有 {{ dueCount }} 首待复习</text>
+      <text class="due-go">去复习 ›</text>
+    </view>
+
     <!-- 功能入口 -->
     <view class="entries">
       <view class="entry-card" @tap="goPlaceholder('诗人足迹', 2)">
@@ -88,7 +94,7 @@ import poems from '../../data/poems.json'
 import { splitClauses } from '../../utils/pinyin.js'
 import { settings, fontFamily, paperTheme, uiTheme, uiCtrlVars, FONT_SCALE, applyNavBar } from '../../utils/settings.js'
 import { display } from '../../utils/zh.js'
-import { favoriteCount } from '../../utils/records.js'
+import { favoriteCount, reciteCount, dueRecites, checkinStats } from '../../utils/records.js'
 import TabBar from '../../components/TabBar.vue'
 
 const BASE_DATE = new Date(2026, 0, 1)
@@ -99,8 +105,6 @@ const STAGES = [
   { key: '初中', label: '初中' },
   { key: '高中', label: '高中' },
 ]
-const STAT_KEY = 'scq_stats'
-
 export default {
   components: { TabBar },
   data() {
@@ -114,6 +118,7 @@ export default {
       dateText: '',
       stages: STAGES,
       stats: { memorized: 0, streak: 0, favorites: 0 },
+      dueCount: 0,
     }
   },
   computed: {
@@ -252,12 +257,15 @@ export default {
       uni.showToast({ title: `${name}建设中`, icon: 'none' })
     },
     loadStats() {
-      try {
-        const s = uni.getStorageSync(STAT_KEY)
-        if (s) this.stats = Object.assign(this.stats, s)
-      } catch (e) { /* ignore */ }
-      // 目前仅收藏联动真实数据；已背会、连续打卡待功能启用后接入
-      this.stats.favorites = favoriteCount()
+      this.stats = {
+        memorized: reciteCount(),
+        streak: checkinStats().streak,
+        favorites: favoriteCount(),
+      }
+      this.dueCount = dueRecites().length
+    },
+    goReview() {
+      uni.navigateTo({ url: '/pages/mine/mine?tab=recite' })
     },
   },
 }
@@ -360,6 +368,19 @@ export default {
 .stat-card:last-child { margin-right: 0; }
 .stat-num { font-size: 44rpx; font-weight: bold; color: var(--scq-ctrl-accent, #b5352a); line-height: 1; }
 .stat-label { font-size: 24rpx; color: #8b8275; margin-top: 12rpx; }
+.due-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20rpx;
+  padding: 20rpx 24rpx;
+  border: 1rpx solid var(--scq-ctrl-line, #e8ddc9);
+  border-radius: 16rpx;
+  background-color: var(--scq-ctrl-bg, #fffdf7);
+}
+.due-text { font-size: 26rpx; color: var(--scq-ctrl-ink, #2b2622); }
+.due-go { font-size: 26rpx; font-weight: bold; color: var(--scq-ctrl-accent, #b5352a); }
 .entries { display: flex; flex-direction: row; flex-wrap: wrap; margin: 28rpx -8rpx 0; }
 .entry-card {
   box-sizing: border-box;

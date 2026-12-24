@@ -13,6 +13,7 @@ dist
 *.local
 .chrome-cdp/
 .chrome-verify/
+.tmp-*
 .verify-*.png
 
 # Editor directories and files

@@ -1,6 +1,6 @@
 <template>
   <view class="mine-page" :style="uiVars">
-    <!-- 打卡：先出页面占位，暂不记录 -->
+    <!-- 打卡：月历展示 + 真实打卡标记与统计 -->
     <view class="section">
       <text class="section-title">打卡</text>
       <view class="month-bar">
@@ -16,12 +16,13 @@
           v-for="(d, i) in calendar"
           :key="i"
           class="cal-cell"
-          :class="{ 'is-muted': d.muted, 'is-weekend': d.weekend, 'is-today': d.today }"
+          :class="{ 'is-muted': d.muted, 'is-weekend': d.weekend, 'is-today': d.today, 'is-checked': d.checked }"
         >
           <text class="cal-num">{{ d.day }}</text>
+          <text v-if="d.checked" class="cal-check">✓</text>
         </view>
       </view>
-      <text class="checkin-tip">连续打卡 0 天 · 累计 0 天。背会一首、复习一首或默写 80 分以上，当天就算打卡。</text>
+      <text class="checkin-tip">连续打卡 {{ stats.streak }} 天 · 累计 {{ stats.total }} 天。背会一首、复习一首或默写 80 分以上，当天就算打卡。</text>
     </view>
 
     <!-- 收藏 / 背会了 -->
@@ -46,7 +47,26 @@
       </view>
       <view v-if="!favorites.length" class="empty"><text>还没有收藏的诗，去读页点「收藏」吧</text></view>
     </view>
-    <view v-else class="empty"><text>背会了功能建设中</text></view>
+    <view v-else class="list">
+      <view
+        v-for="item in recites"
+        :key="item.key"
+        class="poem-row"
+        @tap="openPoem(item)"
+      >
+        <view class="poem-body">
+          <text class="mine-poem-title">{{ item.t }}</text>
+          <text class="poem-sub">{{ item.a }} · {{ firstLine(item.key) }}</text>
+        </view>
+        <view class="poem-badge">
+          <text v-if="item.state === 'due'" class="badge-due">★ 待复习</text>
+          <text v-else-if="item.state === 'done'" class="badge-plain">已掌握</text>
+          <text v-else-if="item.stage === 0" class="badge-plain">已背会</text>
+          <text v-else class="badge-plain">已复习</text>
+        </view>
+      </view>
+      <view v-if="!recites.length" class="empty"><text>还没有背会的诗，去读页点「背会了」吧</text></view>
+    </view>
 
     <!-- 清空我的记录 -->
     <view class="section clear-section">
@@ -64,7 +84,7 @@
 import TabBar from '../../components/TabBar.vue'
 import poems from '../../data/poems.json'
 import { uiTheme, settings, uiCtrlVars } from '../../utils/settings.js'
-import { getFavorites, clearRecords } from '../../utils/records.js'
+import { getFavorites, reciteList, checkinStats, getCheckins, ymdOf, clearRecords } from '../../utils/records.js'
 
 const WEEK_DAYS = ['日', '一', '二', '三', '四', '五', '六']
 const GRID_CELLS = 42 // 固定 6 行 × 7 列
@@ -81,6 +101,9 @@ export default {
       weekDays: WEEK_DAYS,
       tab: 'fav',
       favorites: [],
+      recites: [],
+      checkinMap: {},
+      stats: { streak: 0, total: 0 },
       today: now,
       viewYear: now.getFullYear(),
       viewMonth: now.getMonth(),
@@ -109,19 +132,25 @@ export default {
       for (let i = 0; i < GRID_CELLS; i++) {
         const date = new Date(y, m, 1 - firstDow + i)
         const dow = date.getDay()
+        const k = ymdOf(date)
         cells.push({
           day: date.getDate(),
+          key: k,
           muted: date.getFullYear() !== y || date.getMonth() !== m,
           weekend: dow === 0 || dow === 6,
           today: dateKey(date) === todayKey,
+          checked: !!this.checkinMap[k],
         })
       }
       return cells
     },
   },
+  onLoad(options) {
+    if (options && options.tab === 'recite') this.tab = 'recite'
+  },
   onShow() {
     this.today = new Date()
-    this.loadFavorites()
+    this.loadRecords()
   },
   methods: {
     pad(n) {
@@ -142,8 +171,13 @@ export default {
       this.viewYear = this.today.getFullYear()
       this.viewMonth = this.today.getMonth()
     },
-    loadFavorites() {
+    loadRecords() {
       this.favorites = getFavorites()
+      this.recites = reciteList()
+      const map = {}
+      for (const k of getCheckins()) map[k] = true
+      this.checkinMap = map
+      this.stats = checkinStats()
     },
     firstLine(key) {
       const p = poems.find((x) => `${x.t}|${x.a}` === key)
@@ -155,12 +189,12 @@ export default {
     clearAll() {
       uni.showModal({
         title: '清空我的记录',
-        content: '将清空收藏等学习记录，不影响字体、主题等设置。确定清空吗？',
+        content: '将清空收藏、背会、打卡等学习记录，不影响字体、主题等设置。确定清空吗？',
         confirmText: '清空',
         success: (res) => {
           if (!res.confirm) return
           clearRecords()
-          this.loadFavorites()
+          this.loadRecords()
           uni.showToast({ title: '已清空', icon: 'none' })
         },
       })
@@ -201,6 +235,7 @@ export default {
 }
 .cal-grid { display: flex; flex-direction: row; flex-wrap: wrap; }
 .cal-cell {
+  position: relative;
   box-sizing: border-box;
   width: calc((100% - 70rpx) / 7);
   height: 76rpx;
@@ -216,6 +251,15 @@ export default {
 .cal-cell.is-weekend .cal-num { color: var(--scq-ctrl-accent, #b5352a); }
 .cal-cell.is-muted .cal-num { color: var(--scq-ctrl-sub, #c8bfb0); }
 .cal-cell.is-today { border: 3rpx solid var(--scq-ctrl-accent, #b5352a); }
+.cal-check {
+  position: absolute;
+  right: 6rpx;
+  bottom: 2rpx;
+  font-size: 18rpx;
+  line-height: 1;
+  color: var(--scq-ctrl-accent, #b5352a);
+}
+.cal-cell.is-muted .cal-check { color: var(--scq-ctrl-sub, #c8bfb0); }
 .checkin-tip {
   display: block;
   font-size: 24rpx;
@@ -272,8 +316,10 @@ export default {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.poem-badge { width: 110rpx; text-align: right; flex-shrink: 0; }
-.poem-badge text { font-size: 22rpx; color: var(--scq-ctrl-accent, #b5352a); }
+.poem-badge { width: 130rpx; text-align: right; flex-shrink: 0; }
+.poem-badge text { font-size: 22rpx; white-space: nowrap; }
+.badge-due { color: var(--scq-ctrl-accent, #b5352a); font-weight: bold; }
+.badge-plain { color: var(--scq-ctrl-sub, #8b8275); }
 .empty {
   padding: 64rpx 32rpx;
   text-align: center;

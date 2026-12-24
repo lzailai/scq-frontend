@@ -11,6 +11,7 @@ export const SPEED_OPTIONS = [
 let token = 0
 let active = false
 let onChange = null
+let onFinish = null
 // #ifndef H5
 let audio = null
 let queue = []
@@ -38,6 +39,7 @@ export function isReading() {
 export function stopRead() {
   token++
   active = false
+  onFinish = null
   // #ifdef H5
   if (typeof speechSynthesis !== 'undefined') {
     try { speechSynthesis.cancel() } catch (e) { /* ignore */ }
@@ -55,10 +57,10 @@ export function stopRead() {
 }
 
 /** 切换语速：小程序立即作用于当前播放，H5 需由调用方传入 retryText 重播 */
-export function setReadSpeed(key, retryText) {
+export function setReadSpeed(key, retryText, onDone) {
   settings.readSpeed = key
   // #ifdef H5
-  if (active && retryText) startRead(retryText, onChange)
+  if (active && retryText) startRead(retryText, onChange, onDone)
   // #endif
   // #ifndef H5
   if (audio) {
@@ -67,9 +69,10 @@ export function setReadSpeed(key, retryText) {
   // #endif
 }
 
-export function startRead(text, onState) {
+export function startRead(text, onState, onDone) {
   stopRead()
   if (onState) onChange = onState
+  onFinish = typeof onDone === 'function' ? onDone : null
   if (!text) return
   active = true
   const my = token
@@ -86,7 +89,12 @@ export function startRead(text, onState) {
   const u = new SpeechSynthesisUtterance(text)
   u.lang = 'zh-CN'
   u.rate = speedOf(settings.readSpeed)
-  u.onend = () => { if (my === token) { active = false; emit() } }
+  u.onend = () => {
+    if (my !== token) return
+    active = false
+    emit()
+    if (onFinish) onFinish()
+  }
   u.onerror = () => {
     if (my !== token) return
     active = false
@@ -142,6 +150,7 @@ function playNext(my, plugin) {
   if (qi >= queue.length) {
     active = false
     emit()
+    if (onFinish) onFinish()
     return
   }
   const content = queue[qi++]

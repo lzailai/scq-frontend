@@ -148,15 +148,15 @@
         <text class="op-ico" :class="{ faved }">{{ faved ? '★' : '☆' }}</text>
         <text class="op-label" :class="{ faved }">{{ faved ? '已收藏' : '收藏' }}</text>
       </view>
-      <view class="op" @tap="toggleRecite">
-        <text class="op-ico">{{ recited ? '✓' : '☐' }}</text>
-        <text class="op-label">{{ recited ? '已背会' : '背会了' }}</text>
+      <view class="op" :class="{ 'op-recited': isReciteActive }" @tap="toggleRecite">
+        <view class="op-ico" :class="{ due: isReciteDue }">{{ reciteIcon }}</view>
+        <text class="op-label" :class="{ due: isReciteDue }">{{ reciteLabel }}</text>
       </view>
       <view class="op" @tap="toggleRead">
         <text class="op-ico" :class="{ speaking }">{{ speaking ? '■' : '♪' }}</text>
         <text class="op-label" :class="{ speaking }">{{ speaking ? '停止' : '朗读' }}</text>
       </view>
-      <view class="op" @tap="makeShareCard">
+      <view class="op" @tap="openShare">
         <text class="op-ico">▣</text>
         <text class="op-label">分享卡</text>
       </view>
@@ -206,7 +206,8 @@
         <view v-if="open[sec.key]" class="sec-body">
           <block v-if="sec.key === 'ci'">
             <view v-for="(it, i) in ciList" :key="i" class="ci-row">
-              <text class="ci-word">{{ it.w }}：</text>
+              <text class="ci-word">{{ it.w }}</text>
+              <text class="ci-colon">：</text>
               <text class="ci-desc">{{ display(it.m) }}</text>
             </view>
             <view v-if="errList.length" class="sub-block">
@@ -218,7 +219,8 @@
           </block>
           <block v-else-if="sec.key === 'yi'">
             <view v-if="note.ti" class="ci-row">
-              <text class="ci-word">题目：</text>
+              <text class="ci-word">题目</text>
+              <text class="ci-colon">：</text>
               <text class="ci-desc">{{ display(note.ti) }}</text>
             </view>
             <text v-if="sec.body" class="sec-text">{{ display(sec.body) }}</text>
@@ -241,19 +243,6 @@
 
     <view class="rd-bottom-space"></view>
 
-    <!-- 分享卡预览弹层（H5） -->
-    <view v-if="showShare" class="share-mask" @tap="showShare = false">
-      <view class="share-panel" @tap.stop>
-        <image v-if="shareImg" class="share-img" :src="shareImg" mode="widthFix" />
-        <text class="share-hint">长按图片可保存 / 分享</text>
-        <view class="share-close" @tap="showShare = false"><text>关闭</text></view>
-      </view>
-    </view>
-
-    <!-- 小程序分享卡画布（离屏） -->
-    <!-- #ifndef H5 -->
-    <canvas canvas-id="shareCanvas" class="off-canvas"></canvas>
-    <!-- #endif -->
   </view>
 </template>
 
@@ -267,6 +256,7 @@ import { settings, fontFamily, paperTheme, uiTheme, uiCtrlVars, FONT_SCALE, PY_S
 import { display } from '../../utils/zh.js'
 import { isJinti, pingzeLines } from '../../utils/pingze.js'
 import { SPEED_OPTIONS, startRead, stopRead, setReadSpeed } from '../../utils/speech.js'
+import { reciteState, markRecited, markReviewed, removeRecite, checkInToday, todayYmd } from '../../utils/records.js'
 import MindMap from '../../components/MindMap.vue'
 
 const MODES = [
@@ -280,36 +270,7 @@ const LAYOUTS = [
   { key: 'g', label: '田字格' },
 ]
 const FAV_KEY = 'scq_fav'
-const RECITE_KEY = 'scq_recite'
 
-// 估算一段文字在画布上的宽度（汉字/全角按 1 字宽，常用标点稍窄）
-const NARROW_PUNCT = /[，。！？；：、,.!?;:）」』》”’…—]/
-function textUnits(str) {
-  return Array.from(String(str || '')).reduce((n, ch) => n + (NARROW_PUNCT.test(ch) ? 0.6 : 1), 0)
-}
-// 把语义行按宽度折成若干「视觉行」：分句为不可断单元，放不下就换行
-function wrapClauseRows(lines, fontPx, maxW) {
-  const rows = []
-  ;(lines || []).forEach((line) => {
-    const clauses = splitClauses(line)
-    if (!clauses.length) return
-    let cur = ''
-    let curW = 0
-    clauses.forEach((cl) => {
-      const w = textUnits(cl) * fontPx
-      if (cur && curW + w > maxW) {
-        rows.push(cur)
-        cur = cl
-        curW = w
-      } else {
-        cur += cl
-        curW += w
-      }
-    })
-    if (cur) rows.push(cur)
-  })
-  return rows
-}
 
 export default {
   components: { MindMap },
@@ -343,8 +304,9 @@ export default {
       dictPadOpen: false,
       faved: false,
       recited: false,
-      showShare: false,
-      shareImg: '',
+      reciteStatus: 'new',
+      reciteStage: 0,
+      reviewPass: null, // 本次复习过关记录 { date, way }，仅当天有效，不写入存储
       speaking: false,
       speeds: SPEED_OPTIONS,
     }
@@ -352,6 +314,28 @@ export default {
   computed: {
     key() {
       return `${this.poem.t}|${this.poem.a}`
+    },
+    // 当天是否已通过朗读 / 背诵 / 默写任一关，只有过关后才解锁「完成复习」
+    isRecitePassed() {
+      return this.reciteStatus === 'due' && !!this.reviewPass && this.reviewPass.date === todayYmd()
+    },
+    // 背会 / 复习状态：未背会 → 背会了；到期未过关 → ★ 待复习；过关 → 完成复习；
+    // 首次背会未到期 → 已背会，复习过未到期 → 已复习；5 次完成 → 已掌握
+    reciteLabel() {
+      if (this.reciteStatus === 'due') return this.isRecitePassed ? '完成复习' : '★ 待复习'
+      if (this.reciteStatus === 'wait') return this.reciteStage > 0 ? '已复习' : '已背会'
+      return { new: '背会了', done: '已掌握' }[this.reciteStatus] || '背会了'
+    },
+    reciteIcon() {
+      if (this.reciteStatus === 'due') return this.isRecitePassed ? '✓' : '★'
+      return this.reciteStatus === 'new' ? '☐' : '✓'
+    },
+    isReciteDue() {
+      return this.reciteStatus === 'due'
+    },
+    // 已背会 / 已复习 / 已掌握：采用红色激活态（浅底框 + 红底白勾 + 红字）
+    isReciteActive() {
+      return this.reciteStatus === 'wait' || this.reciteStatus === 'done'
     },
     // 诗文正文所用字体（来自设置页）；H5 使用包内自托管子集字体，小程序为系统字体族兜底
     poemFont() {
@@ -565,6 +549,7 @@ export default {
   },
   onShow() {
     applyNavBar()
+    this.loadState()
     if (settings.textbookFix !== this.lastReadingOpts.textbook || settings.reciteOld !== this.lastReadingOpts.recite) {
       this.lastReadingOpts = { textbook: settings.textbookFix, recite: settings.reciteOld }
       this.loadPoem()
@@ -595,6 +580,7 @@ export default {
       try { return decodeURIComponent(s) } catch (e) { return s }
     },
     loadPoem() {
+      this.reviewPass = null
       const src = this.pool[this.cur]
       // 吟诗方案：数据行保持语义行不拆，注音按整行做（保留跨逗号语境），
       // 展示时再按分句切分：横排宽度决定一行放几个分句，竖排/田字格一分句一列/一行。
@@ -746,6 +732,7 @@ export default {
     setReciteSub(sub) {
       this.reciteSub = sub
       this.revealed = []
+      if (sub === 'show') this.markReviewPass('背诵')
     },
     displayChar(li, ci, c) {
       if (this.viewMode === 'dictate') {
@@ -766,6 +753,7 @@ export default {
         const i = this.revealed.indexOf(k)
         if (i >= 0) this.revealed.splice(i, 1)
         else this.revealed.push(k)
+        this.checkRecitePass()
       }
       // 默写：作答阶段点空格切换到该空，并弹出候选字面板
       else if (this.viewMode === 'dictate' && this.dictPhase === 'filling') {
@@ -775,6 +763,26 @@ export default {
           this.dictPadOpen = true
         }
       }
+    },
+    // 复习过关：仅当天首次触发，解锁读页「完成复习」按钮，不改动复习队列
+    markReviewPass(way) {
+      if (this.reciteStatus !== 'due' || this.isRecitePassed) return
+      this.reviewPass = { date: todayYmd(), way }
+      uni.showToast({ title: `${way}过关，点「完成复习」记录进度`, icon: 'none' })
+    },
+    // 背诵模式：全部汉字都已露出（逐字揭示 / 提示首字后补齐 / 全部露出），视为背诵过关
+    checkRecitePass() {
+      if (this.viewMode !== 'recite' || this.reciteStatus !== 'due' || this.isRecitePassed) return
+      let total = 0
+      let shown = 0
+      this.ann.lines.forEach((line, li) => {
+        line.forEach((c, ci) => {
+          if (!c.isHan) return
+          total++
+          if (!this.isHidden(li, ci)) shown++
+        })
+      })
+      if (total > 0 && shown >= total) this.markReviewPass('背诵')
     },
     // 收起默写面板，回到原页面
     closeDictPad() {
@@ -792,6 +800,11 @@ export default {
         // 全部填完：收起弹窗，字回填到诗卡，批改着色与分数条回到原页面显示
         this.dictPhase = 'graded'
         this.dictPadOpen = false
+        // 默写达到 80 分及以上，当天算打卡；若处于待复习，同时视为复习过关
+        if (this.blankList.length && this.dictOk / this.blankList.length >= 0.8) {
+          checkInToday()
+          this.markReviewPass('默写')
+        }
       } else {
         this.curBlank = next
       }
@@ -831,9 +844,11 @@ export default {
       try {
         const f = uni.getStorageSync(FAV_KEY) || {}
         this.faved = !!f[this.key]
-        const r = uni.getStorageSync(RECITE_KEY) || {}
-        this.recited = !!r[this.key]
       } catch (e) { /* ignore */ }
+      const st = reciteState(this.key)
+      this.reciteStatus = st.state
+      this.reciteStage = st.r ? st.r.stage : 0
+      this.recited = st.state !== 'new'
     },
     toggleFav() {
       try {
@@ -845,13 +860,37 @@ export default {
       } catch (e) { /* ignore */ }
     },
     toggleRecite() {
-      try {
-        const r = uni.getStorageSync(RECITE_KEY) || {}
-        if (r[this.key]) { delete r[this.key]; this.recited = false }
-        else { r[this.key] = { t: this.poem.t, a: this.poem.a, at: Date.now() }; this.recited = true }
-        uni.setStorageSync(RECITE_KEY, r)
-        uni.showToast({ title: this.recited ? '已标记背会' : '已取消', icon: 'none' })
-      } catch (e) { /* ignore */ }
+      const st = reciteState(this.key)
+      if (st.state === 'new') {
+        const r = markRecited(this.key, this.poem)
+        this.loadState()
+        uni.showToast({ title: r.toast, icon: 'none' })
+      } else if (st.state === 'due') {
+        if (!this.isRecitePassed) {
+          uni.showToast({ title: '先朗读、背诵或默写过关，再完成复习', icon: 'none' })
+          return
+        }
+        const r = markReviewed(this.key)
+        this.reviewPass = null
+        this.loadState()
+        uni.showToast({ title: r.toast, icon: 'none' })
+      } else if (st.state === 'wait') {
+        uni.showModal({
+          title: '取消背会',
+          content: '取消后将从「背会了」列表移除，并清空复习进度，确定吗？',
+          confirmText: '取消背会',
+          cancelText: '保留',
+          success: (res) => {
+            if (!res.confirm) return
+            removeRecite(this.key)
+            this.reviewPass = null
+            this.loadState()
+            uni.showToast({ title: '已取消背会', icon: 'none' })
+          },
+        })
+      } else {
+        uni.showToast({ title: '这首已经掌握了', icon: 'none' })
+      }
     },
     speechText() {
       return `${this.poem.t}。${this.poem.a}。${this.poem.lines.join('')}`
@@ -861,11 +900,11 @@ export default {
         stopRead()
         this.speaking = false
       } else {
-        startRead(this.speechText(), (v) => { this.speaking = v })
+        startRead(this.speechText(), (v) => { this.speaking = v }, () => this.markReviewPass('朗读'))
       }
     },
     setSpeed(key) {
-      setReadSpeed(key, this.speechText())
+      setReadSpeed(key, this.speechText(), () => this.markReviewPass('朗读'))
     },
     prev() {
       this.cur = (this.cur - 1 + this.pool.length) % this.pool.length
@@ -882,103 +921,9 @@ export default {
       this.loadState()
       uni.setNavigationBarTitle({ title: this.poem.t || '读诗' })
     },
-    makeShareCard() {
-      // #ifdef H5
-      this.makeShareH5()
-      // #endif
-      // #ifndef H5
-      this.makeShareMP()
-      // #endif
+    openShare() {
+      uni.navigateTo({ url: `/pages/share/share?key=${encodeURIComponent(this.key)}` })
     },
-    // #ifdef H5
-    makeShareH5() {
-      const W = 750, H = 1120, dpr = 2
-      const cv = document.createElement('canvas')
-      cv.width = W * dpr
-      cv.height = H * dpr
-      const x = cv.getContext('2d')
-      x.scale(dpr, dpr)
-      x.fillStyle = '#f6f2e9'
-      x.fillRect(0, 0, W, H)
-      const r = 28, px = 36, py = 40, cw = W - px * 2, ch = H - py * 2
-      x.fillStyle = '#fffdf7'
-      x.strokeStyle = '#e8ddc9'
-      x.lineWidth = 2
-      x.beginPath()
-      x.moveTo(px + r, py)
-      x.arcTo(px + cw, py, px + cw, py + ch, r)
-      x.arcTo(px + cw, py + ch, px, py + ch, r)
-      x.arcTo(px, py + ch, px, py, r)
-      x.arcTo(px, py, px + cw, py, r)
-      x.closePath()
-      x.fill()
-      x.stroke()
-      x.textAlign = 'center'
-      x.fillStyle = '#b5352a'
-      x.font = '30px sans-serif'
-      x.fillText(this.titlePy, W / 2, py + 80)
-      x.fillStyle = '#2b2622'
-      x.font = `bold 60px ${this.poemFont}`
-      x.fillText(display(this.poem.t), W / 2, py + 150)
-      x.fillStyle = '#9a9184'
-      x.font = '28px sans-serif'
-      x.fillText(`〔${this.poem.d}〕${display(this.poem.a)}`, W / 2, py + 200)
-      x.fillStyle = '#2b2622'
-      // 与页面同一套规则：按数据一行时一个元素一行、字号按最长行定；自动折行时按分句折行、字号按最长分句定
-      const font = Math.max(24, Math.min(64, Math.floor(600 / this.lineUnit)))
-      x.font = `${font}px ${this.poemFont}`
-      const rows = this.isElementMode ? this.poem.lines : wrapClauseRows(this.poem.lines, font, 600)
-      rows.forEach((line, i) => {
-        x.fillText(display(line), W / 2, py + 320 + i * (font + 26))
-      })
-      x.fillStyle = '#b5352a'
-      x.fillRect(px + cw - 92, py + ch - 110, 60, 60)
-      x.fillStyle = '#fbf3ec'
-      x.font = '38px serif'
-      x.fillText((this.poem.type || '诗').slice(0, 1), px + cw - 62, py + ch - 66)
-      x.fillStyle = '#8b8275'
-      x.font = '24px sans-serif'
-      x.fillText('爱上诗词曲 · 一个辅助学习语文的小程序', W / 2, H - 34)
-      this.shareImg = cv.toDataURL('image/png')
-      this.showShare = true
-    },
-    // #endif
-    // #ifndef H5
-    makeShareMP() {
-      const ctx = uni.createCanvasContext('shareCanvas', this)
-      const W = 375, H = 560
-      ctx.setFillStyle('#f6f2e9')
-      ctx.fillRect(0, 0, W, H)
-      ctx.setFillStyle('#fffdf7')
-      ctx.fillRect(18, 20, W - 36, H - 40)
-      ctx.setTextAlign('center')
-      ctx.setFillStyle('#2b2622')
-      ctx.setFontSize(30)
-      ctx.fillText(display(this.poem.t), W / 2, 90)
-      ctx.setFillStyle('#9a9184')
-      ctx.setFontSize(14)
-      ctx.fillText(`〔${this.poem.d}〕${display(this.poem.a)}`, W / 2, 120)
-      ctx.setFillStyle('#2b2622')
-      const font = Math.max(14, Math.min(30, Math.floor(300 / this.lineUnit)))
-      ctx.setFontSize(font)
-      const rows = this.isElementMode ? this.poem.lines : wrapClauseRows(this.poem.lines, font, 290)
-      rows.forEach((line, i) => ctx.fillText(display(line), W / 2, 190 + i * (font + 12)))
-      ctx.draw(false, () => {
-        uni.canvasToTempFilePath({
-          canvasId: 'shareCanvas',
-          success: (res) => {
-            uni.previewImage({ urls: [res.tempFilePath] })
-            uni.saveImageToPhotosAlbum({
-              filePath: res.tempFilePath,
-              success: () => uni.showToast({ title: '已保存到相册', icon: 'none' }),
-              fail: () => uni.showToast({ title: '已生成，长按可保存', icon: 'none' }),
-            })
-          },
-          fail: () => uni.showToast({ title: '生成失败', icon: 'none' }),
-        }, this)
-      })
-    },
-    // #endif
   },
   onShareAppMessage() {
     return {
@@ -1293,11 +1238,33 @@ export default {
 .rd-seal text { color: #fbf3ec; font-size: 32rpx; font-weight: bold; }
 
 .ops { display: flex; flex-direction: row; margin-top: 28rpx; }
-.op { flex: 1; display: flex; flex-direction: column; align-items: center; }
+.op { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 20rpx 0 18rpx; box-sizing: border-box; }
 .op-ico { font-size: 40rpx; color: var(--scq-sub, #8b8275); line-height: 1; }
 .op-label { font-size: 24rpx; color: var(--scq-ctrl-sub, #6b6259); margin-top: 10rpx; }
 .op-ico.speaking, .op-label.speaking { color: #b5352a; }
 .op-ico.faved, .op-label.faved { color: var(--scq-ctrl-accent, #b5352a); }
+.op-ico.due, .op-label.due { color: var(--scq-ctrl-accent, #b5352a); font-weight: bold; }
+/* 已背会 / 已复习 / 已掌握：浅色圆角框 + 红底白勾方块 + 红色文字 */
+.op-recited {
+  background-color: var(--scq-ctrl-bg, #fffdf7);
+  border: 1rpx solid var(--scq-ctrl-line, #e8ddc9);
+  border-radius: 14rpx;
+}
+.op-recited .op-ico {
+  width: 44rpx;
+  height: 44rpx;
+  line-height: 44rpx;
+  text-align: center;
+  border-radius: 10rpx;
+  background-color: var(--scq-ctrl-accent, #b5352a);
+  color: #fff;
+  font-size: 28rpx;
+  font-weight: bold;
+}
+.op-recited .op-label {
+  color: var(--scq-ctrl-accent, #b5352a);
+  font-weight: bold;
+}
 
 .speed-bar { display: flex; flex-direction: row; align-items: center; margin: 12rpx 0 0; padding: 12rpx 16rpx; border: 1rpx solid var(--scq-line, #e8ddc9); border-radius: 48rpx; background: var(--scq-bg, #fffdf7); }
 .speed-label { font-size: 26rpx; color: var(--scq-sub, #8b8275); padding: 0 22rpx 0 8rpx; flex-shrink: 0; }
@@ -1316,7 +1283,8 @@ export default {
 .sec-text { font-size: 27rpx; color: #6b6259; line-height: 1.7; white-space: pre-line; }
 .sec-extra { display: block; margin-top: 12rpx; }
 .ci-row { display: flex; flex-direction: row; margin-bottom: 10rpx; }
-.ci-word { font-size: 27rpx; color: #7a4a3a; font-weight: bold; margin-right: 4rpx; }
+.ci-word { font-size: 27rpx; color: var(--scq-ctrl-accent, #b5352a); font-weight: bold; }
+.ci-colon { font-size: 27rpx; color: var(--scq-ink, #2b2622); margin-right: 4rpx; }
 .ci-desc { font-size: 27rpx; color: #6b6259; line-height: 1.6; }
 .sub-block { margin-top: 18rpx; padding-top: 16rpx; border-top: 1rpx dashed #e8ddc9; }
 .sub-title { display: block; font-size: 26rpx; color: #7a4a3a; font-weight: bold; margin-bottom: 10rpx; }
@@ -1334,30 +1302,6 @@ export default {
 }
 .pager-btn text { font-size: 28rpx; color: #6b6259; }
 .rd-bottom-space { height: 60rpx; }
-
-.share-mask {
-  position: fixed;
-  left: 0; top: 0; right: 0; bottom: 0;
-  background-color: rgba(0, 0, 0, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 999;
-}
-.share-panel {
-  width: 620rpx;
-  background-color: #fffdf7;
-  border-radius: 20rpx;
-  padding: 24rpx;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.share-img { width: 100%; border-radius: 12rpx; }
-.share-hint { font-size: 24rpx; color: #9a9184; margin-top: 18rpx; }
-.share-close { margin-top: 20rpx; padding: 12rpx 48rpx; border: 1rpx solid #d9cdb8; border-radius: 36rpx; }
-.share-close text { font-size: 26rpx; color: #6b6259; }
-.off-canvas { position: absolute; left: -9999rpx; top: -9999rpx; width: 375px; height: 560px; }
 
 /* 纸面主题：由设置页下发的 CSS 变量统一控制（夜读为深色），保留原色作兜底 */
 .rd-paper-photo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-size: cover; background-position: center; opacity: .16; z-index: 0; }
@@ -1377,7 +1321,9 @@ export default {
 .toolbar .pinyin-toggle.on, .recite-sub.on { background-color: #f6e2de; }
 .toolbar .pinyin-toggle.on text, .recite-sub.on text { color: #b5352a; }
 .sec { border-color: var(--scq-line, #e8ddc9); }
-.sec-title, .ci-word, .sub-title { color: var(--scq-ink, #2b2622); }
+.sec-title, .sub-title { color: var(--scq-ink, #2b2622); }
+.ci-word { color: var(--scq-ctrl-accent, #b5352a); }
+.ci-colon { color: var(--scq-ink, #2b2622); }
 /* 字号 / 拼音 / 行距档位：由行内样式下发，这里让汉字继承行字号 */
 .lines .hz { font-size: inherit; }
 /* 平仄标注：汉字下方小字，入声按仄处理 */
