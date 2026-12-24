@@ -67,11 +67,12 @@ watch(settings, (v) => {
   try { uni.setStorageSync(KEY, JSON.parse(JSON.stringify(v))) } catch (e) { /* ignore */ }
 }, { deep: true })
 
+// 「恢复默认」只重置诗词曲内容相关设置（字体 / 纸面 / 字号 / 拼音 / 行距 / 简繁 / 分行 / 竖排 / 读音）；
+// 界面主题与界面背景图属于全局布局外观，保持用户当前选择，不随内容重置。
+const CONTENT_KEYS = ['font', 'paper', 'paperImage', 'fontSize', 'pinyinSize', 'lineSpacing', 'readSpeed', 'traditional', 'lineMode', 'verticalDir', 'textbookFix', 'reciteOld', 'pingze']
+
 export function resetSettings() {
-  Object.assign(settings, DEFAULTS)
-  settings.paperImage = ''
-  settings.uiPaperImage = ''
-  try { uni.removeStorageSync(KEY) } catch (e) { /* ignore */ }
+  CONTENT_KEYS.forEach((k) => { settings[k] = DEFAULTS[k] })
 }
 
 export function fontFamily() {
@@ -122,6 +123,8 @@ export function uiCtrlVars() {
     '--scq-ctrl-accent': dark ? '#e5665a' : '#b5352a',  // 强调红
     '--scq-ctrl-chip': dark ? '#333a3d' : '#eee7d8',    // 小圆底（清除按钮）
     '--scq-ctrl-off': dark ? '#4a5256' : '#d9d3c8',     // 开关关闭轨道
+    '--scq-ctrl-cur-bg': dark ? '#6b463f' : '#e8c9c2',  // 默写当前空格高亮底
+    '--scq-ctrl-cur-fg': dark ? '#fbf3e6' : '#2b2622',  // 默写当前空格高亮字
   }
 }
 

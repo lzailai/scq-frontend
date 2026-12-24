@@ -71,7 +71,7 @@
                 v-for="item in cl.cells"
                 :key="item.ci"
                 class="char"
-                :class="{ grid: layout === 'g', punct: isPunct(item.c), blank: isBlank(li, item.ci), cur: isCurBlank(li, item.ci), right: isRight(li, item.ci), wrong: isWrong(li, item.ci), hide: isHidden(li, item.ci) }"
+                :class="{ grid: layout === 'g', punct: isPunct(item.c), blank: isBlank(li, item.ci), 'dict-fill': isDictFilled(li, item.ci), cur: isCurBlank(li, item.ci), right: isRight(li, item.ci), wrong: isWrong(li, item.ci), hide: isHidden(li, item.ci) }"
                 :style="layout === 'g' ? { width: gridCell + 'rpx' } : { width: cellW + 'rpx' }"
                 @tap="onChar(li, item.ci)"
               >
@@ -111,7 +111,7 @@
                 v-for="item in col.cells"
                 :key="item.ci"
                 class="vchar"
-                :class="{ blank: isBlank(col.li, item.ci), cur: isCurBlank(col.li, item.ci), right: isRight(col.li, item.ci), wrong: isWrong(col.li, item.ci), hide: isHidden(col.li, item.ci) }"
+                :class="{ blank: isBlank(col.li, item.ci), 'dict-fill': isDictFilled(col.li, item.ci), cur: isCurBlank(col.li, item.ci), right: isRight(col.li, item.ci), wrong: isWrong(col.li, item.ci), hide: isHidden(col.li, item.ci) }"
                 :style="{ width: vCharSize + 'rpx', height: vCharSize + 'rpx' }"
                 @tap="onChar(col.li, item.ci)"
               >
@@ -181,8 +181,11 @@
     <!-- 默写作答弹窗：仅选字阶段浮在最顶层；填完自动收起，批改结果回到原页面 -->
     <view v-if="viewMode === 'dictate' && dictPadOpen && dictPhase === 'filling'" class="dict-mask" @tap="closeDictPad">
       <view class="dictate-pad" @tap.stop>
-        <view class="dictate-hint">
-          <text v-for="(hc, hi) in hintChars" :key="hi" class="hint-char" :class="hc.cls">{{ display(hc.ch) }}</text>
+        <view class="dictate-hint" :class="{ 'has-py': showPinyin }">
+          <view v-for="(hc, hi) in hintChars" :key="hi" class="hint-col">
+            <text v-if="showPinyin" class="hint-py">{{ hc.py || '' }}</text>
+            <text class="hint-char" :class="hc.cls">{{ display(hc.ch) }}</text>
+          </view>
         </view>
         <view v-if="curBlankObj" class="dictate-opts">
           <view
@@ -243,6 +246,16 @@
 
     <view class="rd-bottom-space"></view>
 
+    <confirm-modal
+      :show="confirmOpen"
+      title="取消背会"
+      content="取消后将从「背会了」列表移除，并清空复习进度，确定吗？"
+      confirm-text="取消背会"
+      cancel-text="保留"
+      @confirm="confirmRemoveRecite"
+      @cancel="confirmOpen = false"
+    />
+
   </view>
 </template>
 
@@ -258,6 +271,7 @@ import { isJinti, pingzeLines } from '../../utils/pingze.js'
 import { SPEED_OPTIONS, startRead, stopRead, setReadSpeed } from '../../utils/speech.js'
 import { reciteState, markRecited, markReviewed, removeRecite, checkInToday, todayYmd } from '../../utils/records.js'
 import MindMap from '../../components/MindMap.vue'
+import ConfirmModal from '../../components/ConfirmModal.vue'
 
 const MODES = [
   { key: 'read', label: '读' },
@@ -273,7 +287,7 @@ const FAV_KEY = 'scq_fav'
 
 
 export default {
-  components: { MindMap },
+  components: { MindMap, ConfirmModal },
   data() {
     return {
       settings,
@@ -290,6 +304,7 @@ export default {
       cur: 0,
       viewMode: 'read',
       reciteSub: 'hide',
+      confirmOpen: false,
       dictateLevel: 'easy',
       layout: 'h',
       layoutBeforeGrid: 'h',
@@ -490,8 +505,9 @@ export default {
     // 当前正在作答的空格对象 { key, li, ci, ans, options, filled }
     curBlankObj() {
       if (this.dictPhase !== 'filling') return null
-      // 优先当前未填的空
-      if (this.blankList[this.curBlank] && !this.blankList[this.curBlank].filled) return this.blankList[this.curBlank]
+      // 作答阶段允许定位到已填空（点击已填字重新修改），直接以 curBlank 指向为准
+      const cur = this.blankList[this.curBlank]
+      if (cur) return cur
       const next = this.blankList.findIndex((b) => !b.filled)
       return next < 0 ? null : this.blankList[next]
     },
@@ -505,9 +521,11 @@ export default {
       return line.slice(start, end).map((c, i) => {
         const ci = start + i
         const blank = this.blankAt(b.li, ci)
-        if (!blank) return { ch: display(c.char), cls: '' }
-        if (blank.filled) return { ch: blank.filled, cls: 'hint-filled' }
-        return { ch: '　', cls: blank === b ? 'hint-cur' : 'hint-blank' }
+        // 拼音是提示不是作答项：挖空位也保留完整拼音，低年级靠拼音回想汉字
+        const py = c.py || ''
+        if (!blank) return { ch: display(c.char), py, cls: '' }
+        if (blank.filled) return { ch: blank.filled, py, cls: blank === b ? 'hint-filled hint-cur' : 'hint-filled' }
+        return { ch: '　', py, cls: blank === b ? 'hint-cur' : 'hint-blank' }
       })
     },
     note() {
@@ -703,6 +721,12 @@ export default {
       const b = this.curBlankObj
       return !!(b && this.viewMode === 'dictate' && b.li === li && b.ci === ci)
     },
+    // 作答阶段已填入字的空：标记为红字 + 下划线，可点击重新修改
+    isDictFilled(li, ci) {
+      if (this.viewMode !== 'dictate' || this.dictPhase !== 'filling') return false
+      const b = this.blankAt(li, ci)
+      return !!(b && b.filled)
+    },
     // 批改：填对的空
     isRight(li, ci) {
       if (this.viewMode !== 'dictate' || this.dictPhase !== 'graded') return false
@@ -755,10 +779,10 @@ export default {
         else this.revealed.push(k)
         this.checkRecitePass()
       }
-      // 默写：作答阶段点空格切换到该空，并弹出候选字面板
+      // 默写：作答阶段点空格（未填或已填）切换到该空，并弹出候选字面板，已填的可重选修改
       else if (this.viewMode === 'dictate' && this.dictPhase === 'filling') {
         const idx = this.blankList.findIndex((b) => b.key === k)
-        if (idx >= 0 && !this.blankList[idx].filled) {
+        if (idx >= 0) {
           this.curBlank = idx
           this.dictPadOpen = true
         }
@@ -875,22 +899,17 @@ export default {
         this.loadState()
         uni.showToast({ title: r.toast, icon: 'none' })
       } else if (st.state === 'wait') {
-        uni.showModal({
-          title: '取消背会',
-          content: '取消后将从「背会了」列表移除，并清空复习进度，确定吗？',
-          confirmText: '取消背会',
-          cancelText: '保留',
-          success: (res) => {
-            if (!res.confirm) return
-            removeRecite(this.key)
-            this.reviewPass = null
-            this.loadState()
-            uni.showToast({ title: '已取消背会', icon: 'none' })
-          },
-        })
+        this.confirmOpen = true
       } else {
         uni.showToast({ title: '这首已经掌握了', icon: 'none' })
       }
+    },
+    confirmRemoveRecite() {
+      this.confirmOpen = false
+      removeRecite(this.key)
+      this.reviewPass = null
+      this.loadState()
+      uni.showToast({ title: '已取消背会', icon: 'none' })
     },
     speechText() {
       return `${this.poem.t}。${this.poem.a}。${this.poem.lines.join('')}`
@@ -1015,7 +1034,11 @@ export default {
   padding: 32rpx 24rpx 48rpx;
   box-shadow: 0 -6rpx 24rpx rgba(0, 0, 0, 0.08);
 }
-.dictate-hint { font-size: 30rpx; color: #2b2622; text-align: center; line-height: 1.8; }
+.dictate-hint { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; font-size: 30rpx; color: #2b2622; text-align: center; line-height: 1.8; }
+.hint-col { display: flex; flex-direction: column; align-items: center; }
+/* 拼音激活时：每列上拼音下汉字，拼音含空格字的读音完整显示（提示用，不作答） */
+.dictate-hint.has-py .hint-col { padding: 0 10rpx; }
+.hint-py { display: block; height: 30rpx; line-height: 30rpx; font-size: 20rpx; color: var(--scq-ctrl-sub, #8b8275); white-space: nowrap; }
 .hint-char { display: inline-block; min-width: 1em; text-align: center; }
 .hint-char.hint-cur { background-color: #e8c9c2; border-radius: 4rpx; }
 .hint-char.hint-blank { border-bottom: 2rpx dashed #c0483b; }
@@ -1167,6 +1190,8 @@ export default {
   padding-left: 6rpx;
 }
 .char.grid.cur .hz { color: transparent; background-color: #e8c9c2; }
+.char.grid.dict-fill .hz { color: #b5352a; }
+.char.grid.cur.dict-fill .hz { color: #b5352a; background-color: #f6e2de; }
 .char.grid.right .hz { color: #3f6e2c; }
 .char.grid.wrong .hz { color: #b5352a; text-decoration: line-through; }
 .py { font-size: 18rpx; color: #8b8275; line-height: 1.2; white-space: nowrap; }
@@ -1184,6 +1209,15 @@ export default {
   color: transparent;
   border-bottom: none;
   background-color: #e8c9c2;
+  border-radius: 4rpx;
+}
+/* 作答阶段已填空：红字 + 红色虚线（标记默写填入，可点字重选修改） */
+.rd-poem-card.layout-h .char.dict-fill .hz { color: #b5352a; border-bottom: 2rpx dashed #c0483b; }
+/* 正在重选修改的已填空：浅粉底保留原填字可见 */
+.rd-poem-card.layout-h .char.cur.dict-fill .hz {
+  color: #b5352a;
+  background-color: #f6e2de;
+  border-bottom: 2rpx dashed #c0483b;
   border-radius: 4rpx;
 }
 /* 批改：填对=绿字绿框；填错=红字删除线+红底框 */
@@ -1217,6 +1251,8 @@ export default {
 .vpy { height: 54rpx; line-height: 54rpx; font-size: 18rpx; color: #8b8275; text-align: center; white-space: nowrap; }
 .vchar.blank .vhz { color: #b5352a; }
 .vchar.cur .vhz { color: transparent; background-color: #e8c9c2; border-radius: 4rpx; }
+.vchar.dict-fill .vhz { color: #b5352a; }
+.vchar.cur.dict-fill .vhz { color: #b5352a; background-color: #f6e2de; }
 .vchar.right .vhz { color: #3f6e2c; }
 .vchar.wrong .vhz { color: #b5352a; text-decoration: line-through; }
 .vcorrect-hint { position: absolute; top: -24rpx; left: 0; right: 0; text-align: center; font-size: 20rpx; color: #3f6e2c; line-height: 1; white-space: nowrap; }
@@ -1311,13 +1347,21 @@ export default {
 .rd-poem-card { background-color: var(--scq-bg, #fffdf7); border-color: var(--scq-line, #e8ddc9); }
 .rd-poem-title, .hz, .vhz, .vtitle-hz { color: var(--scq-ink, #2b2622); }
 .rd-poem-author, .title-py, .py, .vpy, .dictate-stat { color: var(--scq-sub, #8b8275); }
-.toolbar .rd-seg, .toolbar .pinyin-toggle, .recite-sub, .reshuffle, .pager-btn, .dictate-pad, .grade-card {
-  background-color: var(--scq-bg, #fffdf7);
-  border-color: var(--scq-line, #e8ddc9);
+.toolbar .rd-seg, .dictate-seg, .toolbar .pinyin-toggle, .recite-sub, .reshuffle, .pager-btn, .dictate-pad, .grade-card {
+  background-color: var(--scq-ctrl-bg, #fffdf7);
+  border-color: var(--scq-ctrl-line, #e8ddc9);
 }
-.toolbar .rd-seg-item text, .toolbar .pinyin-toggle text, .dictate-seg .rd-seg-item text, .recite-sub text, .reshuffle text, .pager-btn text, .dictate-tip, .sec-text, .ci-desc { color: var(--scq-ink, #2b2622); }
-.toolbar .rd-seg-item.on, .dictate-seg .rd-seg-item.on { background-color: var(--scq-ink, #3a3531); }
-.toolbar .rd-seg-item.on text, .dictate-seg .rd-seg-item.on text { color: var(--scq-bg, #fff); }
+.toolbar .rd-seg, .dictate-seg { background-color: var(--scq-ctrl-track, #efe9dc); }
+.toolbar .rd-seg-item text, .dictate-seg .rd-seg-item text { color: var(--scq-ctrl-sub, #8b8275); }
+.toolbar .rd-seg-item.on, .dictate-seg .rd-seg-item.on { background-color: var(--scq-ctrl-active, #3a3531); }
+.toolbar .rd-seg-item.on text, .dictate-seg .rd-seg-item.on text { color: #fff; font-weight: bold; }
+.toolbar .pinyin-toggle text, .recite-sub text, .reshuffle text, .pager-btn text, .dictate-tip, .sec-text, .ci-desc { color: var(--scq-ink, #2b2622); }
+/* 默写面板：提示行、已填字、当前高亮格与选项方块跟随界面主题，避免夜读深底上的深字看不清 */
+.dictate-hint, .hint-char.hint-filled { color: var(--scq-ctrl-ink, #2b2622); }
+.hint-char.hint-cur { background-color: var(--scq-ctrl-cur-bg, #e8c9c2); color: var(--scq-ctrl-cur-fg, #2b2622); }
+.hint-char.hint-blank { border-bottom-color: var(--scq-ctrl-accent, #c0483b); }
+.dictate-opt { background-color: var(--scq-ctrl-sel-bg, #fffdf7); border-color: var(--scq-ctrl-line, #d9cdb8); }
+.dictate-opt text { color: var(--scq-ctrl-ink, #2b2622); }
 .toolbar .pinyin-toggle.on, .recite-sub.on { background-color: #f6e2de; }
 .toolbar .pinyin-toggle.on text, .recite-sub.on text { color: #b5352a; }
 .sec { border-color: var(--scq-line, #e8ddc9); }

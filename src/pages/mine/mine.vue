@@ -76,12 +76,23 @@
       </view>
     </view>
 
+    <confirm-modal
+      :show="clearOpen"
+      title="清空我的记录"
+      content="将清空收藏、背会、打卡等学习记录，不影响字体、主题等设置。确定清空吗？"
+      confirm-text="清空"
+      cancel-text="取消"
+      @confirm="confirmClearAll"
+      @cancel="clearOpen = false"
+    />
+
     <TabBar :current="3" />
   </view>
 </template>
 
 <script>
 import TabBar from '../../components/TabBar.vue'
+import ConfirmModal from '../../components/ConfirmModal.vue'
 import poems from '../../data/poems.json'
 import { uiTheme, settings, uiCtrlVars } from '../../utils/settings.js'
 import { getFavorites, reciteList, checkinStats, getCheckins, ymdOf, clearRecords } from '../../utils/records.js'
@@ -94,12 +105,13 @@ function dateKey(d) {
 }
 
 export default {
-  components: { TabBar },
+  components: { TabBar, ConfirmModal },
   data() {
     const now = new Date()
     return {
       weekDays: WEEK_DAYS,
       tab: 'fav',
+      clearOpen: false,
       favorites: [],
       recites: [],
       checkinMap: {},
@@ -187,17 +199,13 @@ export default {
       uni.navigateTo({ url: `/pages/read/read?key=${encodeURIComponent(item.key)}` })
     },
     clearAll() {
-      uni.showModal({
-        title: '清空我的记录',
-        content: '将清空收藏、背会、打卡等学习记录，不影响字体、主题等设置。确定清空吗？',
-        confirmText: '清空',
-        success: (res) => {
-          if (!res.confirm) return
-          clearRecords()
-          this.loadRecords()
-          uni.showToast({ title: '已清空', icon: 'none' })
-        },
-      })
+      this.clearOpen = true
+    },
+    confirmClearAll() {
+      this.clearOpen = false
+      clearRecords()
+      this.loadRecords()
+      uni.showToast({ title: '已清空', icon: 'none' })
     },
   },
 }

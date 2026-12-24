@@ -26,18 +26,31 @@
     <!-- #ifndef H5 -->
     <canvas type="2d" id="shareCanvas" class="sh-canvas"></canvas>
     <!-- #endif -->
+
+    <confirm-modal
+      :show="authOpen"
+      title="需要相册权限"
+      content="请在设置中允许保存图片到相册"
+      confirm-text="去设置"
+      cancel-text="取消"
+      @confirm="confirmAuth"
+      @cancel="authOpen = false"
+    />
   </view>
 </template>
 
 <script>
 import poems from '../../data/poems.json'
+import ConfirmModal from '../../components/ConfirmModal.vue'
 import { settings, fontFamily, paperTheme, uiPageStyle, uiCtrlVars } from '../../utils/settings.js'
 import { display } from '../../utils/zh.js'
 import { drawShareCard, SHARE_PIXEL_W, SHARE_PIXEL_H, SHARE_SCALE } from '../../utils/shareCard.js'
 
 export default {
+  components: { ConfirmModal },
   data() {
     return {
+      authOpen: false,
       poem: { t: '', a: '', d: '', type: '诗', lines: [] },
       cardSrc: '',
       fileName: '诗词曲-分享卡.png',
@@ -124,17 +137,17 @@ export default {
         success: () => uni.showToast({ title: '已保存到相册', icon: 'none' }),
         fail: (err) => {
           if (err && /auth|permission/i.test(err.errMsg || '')) {
-            uni.showModal({
-              title: '需要相册权限',
-              content: '请在设置中允许保存图片到相册',
-              success: (r) => { if (r.confirm) uni.openSetting({}) },
-            })
+            this.authOpen = true
           } else {
             uni.showToast({ title: '可长按图片保存', icon: 'none' })
           }
         },
       })
       // #endif
+    },
+    confirmAuth() {
+      this.authOpen = false
+      uni.openSetting({})
     },
     // H5 发给朋友：优先系统分享图片，不支持则复制当前链接
     // #ifdef H5

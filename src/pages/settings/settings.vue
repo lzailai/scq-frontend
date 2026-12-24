@@ -136,17 +136,28 @@
 
     <view class="bottom-space"></view>
     <TabBar :current="4" />
+
+    <confirm-modal
+      :show="resetOpen"
+      title="恢复默认"
+      content="确定把诗词曲相关设置恢复为默认值吗？字体、纸面、字号、读音等会重置，诗卡自定义背景图也会清除；界面主题与界面背景图保持不变。"
+      confirm-text="恢复默认"
+      cancel-text="取消"
+      @confirm="confirmReset"
+      @cancel="resetOpen = false"
+    />
   </view>
 </template>
 
 <script>
 import TabBar from '../../components/TabBar.vue'
+import ConfirmModal from '../../components/ConfirmModal.vue'
 import { settings, resetSettings, FONTS, PAPERS, UI_THEMES } from '../../utils/settings.js'
 import { uiTheme, uiCtrlVars, applyNavBar } from '../../utils/settings.js'
 import { loadFont, loadPreviews } from '../../utils/fonts.js'
 
 export default {
-  components: { TabBar },
+  components: { TabBar, ConfirmModal },
   computed: {
     uiVars() {
       const t = uiTheme()
@@ -169,6 +180,7 @@ export default {
   },
   data() {
     return {
+      resetOpen: false,
       s: settings,
       fonts: FONTS,
       // 纸面分组：默认（跟随界面）+ 去掉宣纸/夜读的独立纸面
@@ -251,16 +263,12 @@ export default {
       this.s.uiPaperImage = ''
     },
     reset() {
-      uni.showModal({
-        title: '恢复默认',
-        content: '确定把所有设置恢复为默认值吗？自定义背景图片也会清除。',
-        success: (res) => {
-          if (res.confirm) {
-            resetSettings()
-            uni.showToast({ title: '已恢复默认', icon: 'none' })
-          }
-        },
-      })
+      this.resetOpen = true
+    },
+    confirmReset() {
+      this.resetOpen = false
+      resetSettings()
+      uni.showToast({ title: '已恢复默认', icon: 'none' })
     },
   },
 }
