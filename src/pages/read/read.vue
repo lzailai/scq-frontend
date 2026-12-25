@@ -337,7 +337,7 @@ export default {
     // 背会 / 复习状态：未背会 → 背会了；到期未过关 → ★ 待复习；过关 → 完成复习；
     // 首次背会未到期 → 已背会，复习过未到期 → 已复习；5 次完成 → 已掌握
     reciteLabel() {
-      if (this.reciteStatus === 'due') return this.isRecitePassed ? '完成复习' : '★ 待复习'
+      if (this.reciteStatus === 'due') return this.isRecitePassed ? '完成复习' : '待复习'
       if (this.reciteStatus === 'wait') return this.reciteStage > 0 ? '已复习' : '已背会'
       return { new: '背会了', done: '已掌握' }[this.reciteStatus] || '背会了'
     },
@@ -942,6 +942,10 @@ export default {
       this.loadPoem()
       this.loadState()
       uni.setNavigationBarTitle({ title: this.poem.t || '读诗' })
+      // 切诗后瞬间回顶，避免停留在上一首的滚动位置
+      this.$nextTick(() => {
+        uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+      })
     },
     openShare() {
       uni.navigateTo({ url: `/pages/share/share?key=${encodeURIComponent(this.key)}` })

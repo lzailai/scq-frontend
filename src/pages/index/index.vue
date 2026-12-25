@@ -23,10 +23,11 @@
       <text class="idx-poem-title">{{ display(poem.title) }}</text>
       <text class="idx-poem-author">〔{{ poem.dynasty }}〕{{ display(poem.author) }}</text>
       <view class="poem-lines" :style="{ fontSize: poemFontSize + 'rpx' }">
-        <view v-for="(line, i) in poem.lines" :key="i" class="poem-line" :class="{ nowrap: isElementMode }">
+        <view v-for="(line, i) in displayLines" :key="i" class="poem-line" :class="{ nowrap: isElementMode }">
           <view v-for="(cl, j) in line" :key="j" class="line-clause"><text class="line-text">{{ display(cl) }}</text></view>
         </view>
       </view>
+      <view v-if="isLongPoem" class="idx-more-btn" @tap="readPoem"><text>……点开读全诗</text></view>
     </view>
 
     <!-- 主操作区 -->
@@ -141,6 +142,13 @@ export default {
       const base = Math.round(this.lineFontSize * this.fontScale)
       const limit = Math.max(22, Math.floor(620 / this.poemUnit))
       return Math.min(base, limit)
+    },
+    // 超过 4 句的诗只预览前 4 句，并给出「点开读全诗」入口
+    isLongPoem() {
+      return this.poem.lines.length > 4
+    },
+    displayLines() {
+      return this.isLongPoem ? this.poem.lines.slice(0, 4) : this.poem.lines
     },
     // 诗卡主题：paper=follow 时跟随界面主题
     theme() {
@@ -326,6 +334,8 @@ export default {
 .poem-line.nowrap { flex-wrap: nowrap; }
 .line-clause { display: flex; flex-direction: row; flex: none; }
 .line-text { color: #2b2622; letter-spacing: 0; white-space: nowrap; }
+.idx-more-btn { margin-top: 12rpx; padding: 10rpx 0; }
+.idx-more-btn text { font-size: 26rpx; color: var(--scq-ctrl-sub, #8b8275); }
 .actions { display: flex; flex-direction: row; margin-top: 36rpx; }
 .btn-primary, .btn-ghost {
   flex: 1;
